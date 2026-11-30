@@ -492,7 +492,9 @@
       <div style="margin-bottom:12px;">${fieldLabel('ელფოსტა')}<input type="email" name="email" required/></div>
       <div style="margin-bottom:6px;">${fieldLabel('პაროლი')}<input type="password" name="password" required/></div>
       <button type="submit" class="tj-btn primary" style="width:100%; margin-top:14px; padding:10px;">შესვლა</button>
+      <button type="button" id="tj-forgot-password" class="tj-btn" style="margin-top:10px;width:100%;border:0;background:transparent;color:var(--tj-accent);">დაგავიწყდათ პაროლი?</button>
       ${authMsgBox()}</form>`;
+    authBodyEl.querySelector('#tj-forgot-password').onclick=()=>renderForgotPasswordForm();
     const form = authBodyEl.querySelector('#tj-login-form');
     form.addEventListener('submit', async (e)=>{
       e.preventDefault();
@@ -504,6 +506,30 @@
         if (error){ msg.style.color='var(--tj-red)'; msg.textContent = error.message==='Invalid login credentials' ? 'ელფოსტა ან პაროლი არასწორია.' : describeError(error); return; }
         await onAuthSuccess(data.user);
       } catch(ex){ msg.style.color='var(--tj-red)'; msg.textContent='კავშირის შეცდომა.'; }
+    });
+  }
+  function renderForgotPasswordForm(){
+    authBodyEl.innerHTML=`<form id="tj-reset-request">
+      <div style="font-size:17px;font-weight:600;margin-bottom:10px;">პაროლის აღდგენა</div>
+      <p style="font-size:12px;color:var(--tj-text2);line-height:1.6;margin-bottom:14px;">ელფოსტაზე გამოგიგზავნით ახალ პაროლზე გადასვლის ბმულს.</p>
+      <div style="margin-bottom:12px;">${fieldLabel('ელფოსტა')}<input type="email" name="email" autocomplete="email" required/></div>
+      <button type="submit" class="tj-btn primary" style="width:100%;padding:10px;">აღდგენის ბმულის გაგზავნა</button>
+      <p id="tj-reset-message" role="status" style="font-size:12px;line-height:1.6;margin-top:12px;color:var(--tj-text2)"></p>
+      <button type="button" id="tj-reset-back" class="tj-btn" style="width:100%;margin-top:12px;">← შესვლაზე დაბრუნება</button>
+    </form>`;
+    const form=authBodyEl.querySelector('#tj-reset-request');
+    form.querySelector('#tj-reset-back').onclick=renderLoginForm;
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const submit=form.querySelector('[type=submit]'),message=form.querySelector('#tj-reset-message');
+      submit.disabled=true;message.textContent='მოთხოვნა იგზავნება...';
+      try{
+        const email=new FormData(form).get('email').trim();
+        const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/reset-password.html'});
+        if(error)throw error;
+        message.textContent='თუ ამ ელფოსტაზე ანგარიში არსებობს, აღდგენის ბმული გამოგზავნილია. შეამოწმეთ Inbox და Spam.';
+      }catch(error){message.textContent=describeError(error)}
+      finally{submit.disabled=false}
     });
   }
   function renderRegisterForm(){
