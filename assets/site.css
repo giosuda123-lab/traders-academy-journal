@@ -428,3 +428,13 @@ textarea.input { resize: vertical; }
 .ta-admin-login-actions button[type=submit]{background:#E6B94D;color:#1C1913}
 .ta-admin-login-feedback{min-height:20px;margin:0!important}
 @media(max-width:640px){.ta-admin-entry{left:9px;bottom:9px;width:34px;height:34px}}
+
+
+/* Password-recovery action in the compact admin sign-in dialog */
+.ta-admin-forgot-password{
+  width:max-content!important;max-width:100%;min-height:32px!important;
+  padding:4px 2px!important;border:0!important;background:transparent!important;
+  color:var(--accent,#E6B94D)!important;text-decoration:underline;
+  text-underline-offset:3px;font-size:12px!important;cursor:pointer;text-align:left;
+}
+.ta-admin-forgot-password:hover{opacity:.85}

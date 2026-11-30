@@ -114,7 +114,18 @@ function openAdminLogin(){
  const controls=document.createElement('div');controls.className='ta-admin-login-actions';
  const cancel=button('დახურვა',()=>overlay.remove());
  const submit=document.createElement('button');submit.type='submit';submit.textContent='შესვლა';
- controls.append(cancel,submit);form.append(email,password,notice,controls);dialog.append(h,intro,form);overlay.append(dialog);document.body.append(overlay);
+ const forgot=button('დაგავიწყდათ პაროლი?',async()=>{
+   if(!email.value.trim()||!email.checkValidity()){notice.textContent='პირველ რიგში მიუთითე ელფოსტა';email.focus();return}
+   forgot.disabled=true;notice.textContent='აღდგენის ბმული იგზავნება...';
+   try{
+     const {error}=await getDb().auth.resetPasswordForEmail(email.value.trim(),{redirectTo:location.origin+'/reset-password.html'});
+     if(error)throw error;
+     notice.textContent='თუ ანგარიში არსებობს, აღდგენის ბმული გამოგზავნილია. შეამოწმე Inbox და Spam.';
+   }catch(err){notice.textContent=err.message||'გაგზავნა ვერ მოხერხდა'}
+   finally{forgot.disabled=false}
+ });
+ forgot.className='ta-admin-forgot-password';
+ controls.append(cancel,submit);form.append(email,password,forgot,notice,controls);dialog.append(h,intro,form);overlay.append(dialog);document.body.append(overlay);
  overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});
  form.addEventListener('submit',async e=>{
    e.preventDefault();submit.disabled=true;notice.textContent='მოწმდება...';

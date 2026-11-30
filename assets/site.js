@@ -264,6 +264,7 @@ window.TA = (function(){
             <div style="margin-bottom:14px;"><label class="field-label">პაროლი</label><input class="input" type="password" name="password" required/></div>
             <div id="ta-auth-msg"></div>
             <button type="submit" class="btn btn-primary" style="width:100%;">შესვლა</button>
+            <div style="margin-top:12px; font-size:13px;"><a href="#" id="ta-to-recovery" style="color:var(--accent);">დაგავიწყდათ პაროლი?</a></div>
             <div style="margin-top:12px; font-size:13px; color:var(--text3);">არ გაქვთ ანგარიში? <a href="#" id="ta-to-register" style="color:var(--accent);">დარეგისტრირდით</a></div>
           </form>
         `;
@@ -278,7 +279,32 @@ window.TA = (function(){
           trackEvent('login', { method: 'password' });
           onAuthChange(data.user);
         });
+        container.querySelector('#ta-to-recovery').onclick = (e) => { e.preventDefault(); mode = 'recovery'; render(); };
         container.querySelector('#ta-to-register').onclick = (e) => { e.preventDefault(); mode = 'register'; render(); };
+      } else if (mode === 'recovery'){
+        container.innerHTML = `
+          <form id="ta-recovery-form" class="card" style="max-width:380px;">
+            <div class="serif" style="font-size:17px;font-weight:600;margin-bottom:10px;">პაროლის აღდგენა</div>
+            <p style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:14px;">შეიყვანეთ ანგარიშის ელფოსტა. გამოგიგზავნით ბმულს, რომლითაც ახალ პაროლს დააყენებთ.</p>
+            <div style="margin-bottom:13px;"><label class="field-label">ელფოსტა</label><input class="input" type="email" name="email" autocomplete="email" required/></div>
+            <div id="ta-recovery-msg" role="status" aria-live="polite"></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">აღდგენის ბმულის გაგზავნა</button>
+            <div style="margin-top:13px;font-size:13px;"><a href="#" id="ta-back-login" style="color:var(--accent);">← შესვლაზე დაბრუნება</a></div>
+          </form>`;
+        container.querySelector('#ta-back-login').onclick = e=>{e.preventDefault();mode='login';render()};
+        container.querySelector('#ta-recovery-form').addEventListener('submit',async e=>{
+          e.preventDefault();
+          const form=e.currentTarget,button=form.querySelector('[type=submit]'),msg=form.querySelector('#ta-recovery-msg');
+          button.disabled=true;msg.textContent='მოთხოვნა იგზავნება...';
+          try{
+            const email=new FormData(form).get('email').trim();
+            const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/reset-password.html'});
+            if(error)throw error;
+            msg.textContent='თუ ამ ელფოსტაზე ანგარიში არსებობს, პაროლის აღდგენის ბმული გამოგზავნილია. შეამოწმეთ Inbox და Spam.';
+          }catch(error){
+            msg.textContent=error.message||'გაგზავნა ვერ მოხერხდა. სცადეთ მოგვიანებით.';
+          }finally{button.disabled=false}
+        });
       } else if (mode === 'register'){
         container.innerHTML = `
           <form id="ta-register-form" class="card" style="max-width:380px;">
