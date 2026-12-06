@@ -89,7 +89,9 @@ drop policy if exists "Enrolled reads published swing slides" on public.swing_sl
 create policy "Enrolled reads published swing slides" on public.swing_slides for select to authenticated
  using ((select public.ta_can_read_swing_exercises()) and exists (
  select 1 from public.swing_exercises e where e.published=true
-   and (e.blank_slide_id=swing_slides.id or e.answer_slide_id=swing_slides.id)));
+   and (e.blank_slide_id=swing_slides.id or e.answer_slide_id=swing_slides.id
+     or (swing_slides.purpose in ('instruction','week') and
+         e.presentation_id=swing_slides.presentation_id))));
 drop policy if exists "Admin manages swing exercises" on public.swing_exercises;
 create policy "Admin manages swing exercises" on public.swing_exercises for all to authenticated
  using ((select public.ta_is_course_admin())) with check ((select public.ta_is_course_admin()));
@@ -136,7 +138,9 @@ create policy "Signed slide reads for enrolled students" on storage.objects for 
  and exists (
   select 1 from public.swing_slides s
   join public.swing_exercises e on
-   (e.blank_slide_id=s.id or e.answer_slide_id=s.id) and e.published=true
+   (e.blank_slide_id=s.id or e.answer_slide_id=s.id or
+    (s.purpose in ('instruction','week') and e.presentation_id=s.presentation_id))
+    and e.published=true
   where s.image_path=storage.objects.name
  )
  )))
