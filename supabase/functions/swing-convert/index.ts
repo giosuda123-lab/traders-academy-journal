@@ -4,16 +4,21 @@
 // This function creates/monitors CloudConvert PPTX -> PDF and stores the PDF privately.
 // No conversion credentials or temporary CloudConvert URLs are exposed to browsers.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const cors={
- "Access-Control-Allow-Origin":"https://tradersacademy.ge",
+const allowedOrigins=new Set(["https://tradersacademy.ge","https://www.tradersacademy.ge"]);
+let requestOrigin="https://tradersacademy.ge";
+const getCors=()=>({
+ "Access-Control-Allow-Origin":requestOrigin,
  "Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type",
  "Access-Control-Allow-Methods":"POST,OPTIONS",
- "Content-Type":"application/json"
-};
-const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
+ "Vary":"Origin","Content-Type":"application/json"
+});
+const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:getCors()});
 const acceptable=(text:string)=>/^[a-z0-9/_-]{1,180}\.pptx$/i.test(text);
 Deno.serve(async req=>{
- if(req.method==="OPTIONS")return new Response(null,{headers:cors});
+ const origin=req.headers.get("Origin")||"";
+ if(origin&&!allowedOrigins.has(origin))return respond({error:"Origin not allowed"},403);
+ requestOrigin=origin||"https://tradersacademy.ge";
+ if(req.method==="OPTIONS")return new Response(null,{headers:getCors()});
  if(req.method!=="POST")return respond({error:"Method not allowed"},405);
  try{
   const url=Deno.env.get("SUPABASE_URL")!;
@@ -35,7 +40,7 @@ Deno.serve(async req=>{
    const source=String(body.path||"");
    if(!acceptable(source)||!source.startsWith("source/"+user.id+"/"))
     return respond({error:"Invalid source path"},400);
-   const {data:signed,error:signError}=await admin.storage.from("swing-exercises").createSignedUrl(source,600);
+   const {data:signed,error:signError}=await admin.storage.from("swing-exercises").createSignedUrl(source,3600);
    if(signError||!signed?.signedUrl)return respond({error:"Source file not found"},404);
    const start=await fetch("https://api.cloudconvert.com/v2/jobs",{
      method:"POST",headers,
