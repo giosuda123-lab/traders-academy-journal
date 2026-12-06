@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>სვინგ სეტაპების მართვა | Traders Academy</title>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/swing-exercises.css">
+</head>
+<body>
+<a href="#main" class="skip-link">კონტენტზე გადასვლა</a>
+<header id="ta-nav" class="nav"></header>
+<main id="main" class="sw-wrap">
+ <div class="sw-top"><div><div class="sw-eyebrow">ადმინისტრატორი · Price Action</div>
+  <h1 class="sw-title">გახსნის სვინგ სეტაპები — მართვა</h1>
+  <p class="sw-lead">ატვირთე პრეზენტაცია, მიუთითე სლაიდების როლი, დააწყვილე მოუნიშნავი და მონიშნული გრაფიკები.</p></div>
+  <div class="sw-inline"><a class="sw-btn" href="/swing/">← მოსწავლის ხედი</a><a class="sw-btn" href="/admin/">ადმინისტრატორის პანელი</a></div>
+ </div>
+ <p id="swa-status" class="sw-status" role="status" aria-live="polite">ავტორიზაცია მოწმდება...</p>
+ <div id="swa-auth" class="sw-card" hidden></div>
+ <section id="swa-console" hidden>
+  <section class="sw-card">
+   <h2 class="sw-work-heading">1. PowerPoint-ის ან PDF-ის ატვირთვა</h2>
+   <form id="swa-import" class="sw-form">
+    <label>პრეზენტაციის სათაური<input class="sw-input" id="swa-title" required maxlength="180" placeholder="მაგ. 02–06 ნოემბერი"></label>
+    <label>ფაილი (.pptx ან .pdf)<input class="sw-input" id="swa-file" type="file" accept=".pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" required></label>
+    <button id="swa-upload-btn" class="sw-btn primary" type="submit">ატვირთვა და სლაიდების იმპორტი</button>
+   </form>
+   <p class="sw-help">PPTX გადადის მაღალი სიზუსტის PDF-ში CloudConvert-ის სერვისით. სლაიდები ინდივიდუალურ PNG-ებად გადაიქცევა ორიგინალური მიმდევრობით. ფაილები რჩება კერძო Supabase Storage-ში.</p>
+   <div id="swa-import-progress" class="sw-status" role="status"></div>
+  </section>
+  <section class="sw-card">
+   <h2 class="sw-work-heading">2. პრეზენტაციის არჩევა</h2>
+   <label class="sw-help">ჩატვირთული პრეზენტაციები
+    <select id="swa-presentations" class="sw-select"><option value="">აირჩიე პრეზენტაცია</option></select>
+   </label>
+  </section>
+  <section id="swa-slides-section" hidden>
+   <h2 class="sw-work-heading">3. სლაიდების თანმიმდევრობა და როლები</h2>
+   <p class="sw-help">სლაიდებს პირვანდელი ნომრები შენარჩუნებული აქვთ. თითოეულს მიუთითე დანიშნულება.</p>
+   <div id="swa-slides" class="sw-slide-grid"></div>
+   <hr class="sw-rule">
+   <div class="sw-top"><div><h2 class="sw-work-heading">4. სავარჯიშოების დაწყვილება</h2>
+    <p class="sw-help">ერთი PPTX-იდან რამდენიმე სავარჯიშო შეგიძლია შექმნა. გრაფიკები ერთმანეთს ხელით შეუწყვილე.</p></div>
+    <button class="sw-btn primary" id="swa-add-exercise">+ ახალი სავარჯიშო</button>
+   </div>
+   <div id="swa-exercises"></div>
+   <div id="swa-action-status" class="sw-status" role="status"></div>
+  </section>
+ </section>
+</main>
+<footer id="ta-footer" class="site-footer"></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/site.js"></script>
+<script src="/assets/swing-math.js"></script>
+<script type="module" src="/assets/swing-admin.js"></script>
+</body>
+</html>
