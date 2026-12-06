@@ -142,3 +142,17 @@ create policy "Signed slide reads for enrolled students" on storage.objects for 
  )))
 ;
 -- Enrollment and per-user annotations cannot be overridden from the browser.
+
+
+-- Server-only import state, checked before fetching any conversion result.
+create table if not exists public.swing_import_jobs (
+ job_id text primary key,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ source_path text not null,
+ pdf_path text not null,
+ status text not null default 'processing' check(status in ('processing','finished','error')),
+ created_at timestamptz not null default now()
+);
+alter table public.swing_import_jobs enable row level security;
+revoke all on public.swing_import_jobs from anon,authenticated;
+-- Supabase Edge Function uses a secret service-role key, not browser RLS grants.
