@@ -19,6 +19,7 @@ function options(){return {
  color:$('sw-color').value,width:S.clamp(nr($('sw-width').value,3),1,15),
  font:S.clamp(nr($('sw-font').value,28),10,100),
  opacity:S.clamp(nr($('sw-opacity').value,.85),.05,1),
+ fillOpacity:S.clamp(nr($('sw-fillopacity').value,.15),0,1),
  side:$('sw-side').value,levels:[1,2,3].filter(n=>$('sw-r'+n).checked)
 }}
 function point(e){const p=S.normalizedPointFromSvg(svg,e.clientX,e.clientY);return p?{
@@ -41,6 +42,7 @@ function selectObject(id){
  const o=selected();if(o){
  $('sw-color').value=o.color||'#e9a91a';$('sw-width').value=o.width||3;
  $('sw-font').value=o.font||28;$('sw-opacity').value=o.opacity??.85;
+ $('sw-fillopacity').value=o.fillOpacity??.15;
  if(o.type==='rr'){$('sw-side').value=o.side||'long';for(const n of [1,2,3])$('sw-r'+n).checked=(o.levels||[1,2,3]).includes(n)}
  }
  render();
@@ -153,7 +155,7 @@ function renderObject(o){
  }
  if(o.type==='rect'){
   node('rect',{x:Math.min(A.x,B.x),y:Math.min(A.y,B.y),width:Math.abs(A.x-B.x),height:Math.abs(A.y-B.y),
-   stroke:color,'stroke-width':width,fill:color,'fill-opacity':.16},g);
+   stroke:color,'stroke-width':width,fill:color,'fill-opacity':o.fillOpacity??.15},g);
  }
  if(o.type==='text'){
   const text=node('text',{x:A.x,y:A.y,'font-size':o.font||28,fill:color,
@@ -257,12 +259,17 @@ function updateHandle(o,name,p){
 function styleChange(){
  const o=selected();if(!o||answer)return;
  const original=clone(objects);const conf=options();
- o.color=conf.color;o.width=conf.width;o.font=conf.font;o.opacity=conf.opacity;
+ o.color=conf.color;o.width=conf.width;o.font=conf.font;o.opacity=conf.opacity;o.fillOpacity=conf.fillOpacity;
  if(o.type==='rr'){o.side=conf.side;o.levels=conf.levels}
  checkpoint(original);render();change();
 }
 function down(e){
- if(!slide||answer||!enrolled||e.button>0||tool==='pan')return;
+ if(!slide||answer||e.button>0)return;
+ if(tool==='pan'){
+  handStart={clientX:e.clientX,clientY:e.clientY,left:viewport.scrollLeft,top:viewport.scrollTop};
+  svg.setPointerCapture(e.pointerId);e.preventDefault();return;
+ }
+ if(!enrolled)return;
  const p=point(e);if(!p)return;
  if(tool==='select'){
    const handle=e.target.closest('[data-handle]');
@@ -299,6 +306,8 @@ function down(e){
  svg.setPointerCapture(e.pointerId);render();e.preventDefault();
 }
 function move(e){
+ if(handStart){viewport.scrollLeft=handStart.left-(e.clientX-handStart.clientX);
+  viewport.scrollTop=handStart.top-(e.clientY-handStart.clientY);return}
  if(!action||!slide||answer)return;
  const p=point(e);if(!p)return;
  if(action.mode==='draw'){
@@ -315,6 +324,7 @@ function move(e){
  render();
 }
 function up(e){
+ if(handStart){handStart=null;try{svg.releasePointerCapture(e.pointerId)}catch{}return}
  if(!action)return;
  if(action.mode==='draw'){
   const draft=action.draft;action=null;
@@ -407,7 +417,7 @@ $('sw-toggle-answer').onclick=async()=>{
 $('sw-save-now').onclick=()=>saveNow();
 $('sw-retry').onclick=()=>saveNow();
 $('sw-back').onclick=async()=>{if(dirty)await saveNow();current=null;loadedEx=null;await list()};
-for(const id of ['sw-color','sw-width','sw-font','sw-opacity','sw-side','sw-r1','sw-r2','sw-r3'])
+for(const id of ['sw-color','sw-width','sw-font','sw-opacity','sw-fillopacity','sw-side','sw-r1','sw-r2','sw-r3'])
  $(id).addEventListener('change',styleChange);
 const zoomBy=factor=>{zoom=S.clamp(zoom*factor,1,5);render()};
 $('sw-zoomout').onclick=()=>zoomBy(1/1.3);
