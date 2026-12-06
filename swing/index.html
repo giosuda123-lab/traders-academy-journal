@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>გახსნის სვინგ სეტაპები | Traders Academy</title>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/swing-exercises.css">
+</head>
+<body>
+<a href="#main" class="skip-link">კონტენტზე გადასვლა</a>
+<header id="ta-nav" class="nav"></header>
+<main id="main" class="sw-wrap">
+  <div class="sw-top">
+    <div><div class="sw-eyebrow">Price Action · პრაქტიკა</div>
+      <h1 class="sw-title">გახსნის სვინგ სეტაპები</h1>
+      <p class="sw-lead">ჯერ თავად მონიშნე სვინგ სეტაპები, შემდეგ შენი ანალიზი ჩემს მონიშვნებს შეადარე.</p>
+    </div>
+    <div class="sw-inline"><a href="/learn/" class="sw-btn">← ვიდეოკურსი</a><a href="/swing/admin.html" class="sw-btn" id="sw-admin-link" hidden>⚙ სავარჯიშოების მართვა</a></div>
+  </div>
+  <div id="sw-auth" class="sw-card" hidden></div>
+  <div id="sw-status" class="sw-status" role="status" aria-live="polite">სავარჯიშოები იტვირთება...</div>
+  <div id="sw-list" class="sw-list"></div>
+  <section id="sw-editor" hidden>
+    <div class="sw-top"><div><div id="sw-ex-title" class="sw-work-heading"></div><div id="sw-ex-meta" class="sw-lead"></div></div>
+      <div class="sw-inline"><button class="sw-btn" id="sw-back">← სავარჯიშოები</button><span id="sw-save" class="sw-status" role="status">შენახულია</span></div>
+    </div>
+    <div class="sw-editor">
+      <div class="sw-work">
+        <div class="sw-inline" style="margin-bottom:10px">
+          <strong id="sw-view-label" class="sw-view-label">ჩემი ანალიზი</strong>
+          <button id="sw-toggle-answer" class="sw-btn primary">მონიშნული გრაფიკის ნახვა</button>
+          <button id="sw-intro-toggle" class="sw-btn" hidden>ინსტრუქცია / კვირის სათაური</button>
+          <button id="sw-retry" class="sw-btn" hidden>შენახვის ხელახლა ცდა</button>
+        </div>
+        <section id="sw-intro-panel" class="sw-card" hidden>
+          <div class="sw-inline"><strong>პრეზენტაციის ინსტრუქცია და კვირის სათაური</strong>
+            <button id="sw-intro-close" class="sw-btn">დახურვა</button></div>
+          <div id="sw-intro-images" class="sw-slide-grid" style="margin-top:13px"></div>
+        </section>
+        <div id="sw-draw-controls">
+          <div class="sw-toolbar" role="toolbar" aria-label="ხაზვის ხელსაწყოები">
+            <button class="sw-tool active" data-tool="select" aria-pressed="true">↖ არჩევა</button>
+            <button class="sw-tool" data-tool="pan" aria-pressed="false">✋ გადაადგილება</button>
+            <button class="sw-tool" data-tool="free" aria-pressed="false">✎ თავისუფალი</button>
+            <button class="sw-tool" data-tool="line" aria-pressed="false">╱ ხაზი</button>
+            <button class="sw-tool" data-tool="hline" aria-pressed="false">━ ჰორიზონტალური</button>
+            <button class="sw-tool" data-tool="arrow" aria-pressed="false">➤ ისარი</button>
+            <button class="sw-tool" data-tool="rect" aria-pressed="false">▭ მართკუთხედი</button>
+            <button class="sw-tool" data-tool="text" aria-pressed="false">T ტექსტი</button>
+            <button class="sw-tool" data-tool="measure" aria-pressed="false">↕ საზომი</button>
+            <button class="sw-tool" data-tool="mm" aria-pressed="false">ABC Measured Move</button>
+            <button class="sw-tool" data-tool="rr" aria-pressed="false">R/R</button>
+            <button class="sw-tool" id="sw-undo">↶ Undo</button>
+            <button class="sw-tool" id="sw-redo">↷ Redo</button>
+            <button class="sw-tool" id="sw-delete">✕ წაშლა</button>
+          </div>
+          <div class="sw-tool-settings">
+            <label>ფერი <input type="color" id="sw-color" value="#e9a91a"></label>
+            <label>სისქე <input type="number" id="sw-width" min="1" max="15" value="3"></label>
+            <label>ტექსტი <input type="number" id="sw-font" min="10" max="100" value="28"></label>
+            <label>გამჭვირვალობა <input type="range" id="sw-opacity" min="0.05" max="1" step=".05" value=".85"></label>
+            <label>მართკუთხედის ფონი <input type="range" id="sw-fillopacity" min="0" max="1" step=".05" value=".15"></label>
+            <label>R/R <select id="sw-side" class="sw-select" style="width:auto"><option value="long">Long</option><option value="short">Short</option></select></label>
+            <label><input type="checkbox" id="sw-r1" checked> 1R</label>
+            <label><input type="checkbox" id="sw-r2" checked> 2R</label>
+            <label><input type="checkbox" id="sw-r3" checked> 3R</label>
+          </div>
+          <p id="sw-tool-hint" class="sw-help" role="status">აირჩიე ხელსაწყო. ობიექტის გადაადგილება და შეცვლა შესაძლებელია „არჩევა“ რეჟიმში.</p>
+        </div>
+        <div class="sw-fullscreen" id="sw-fullscreen">
+          <div class="sw-inline" style="padding:7px 0">
+            <button id="sw-zoomout" class="sw-btn">−</button><span id="sw-zoom-label">100%</span><button id="sw-zoomin" class="sw-btn">+</button>
+            <button id="sw-zoomreset" class="sw-btn">მასშტაბის აღდგენა</button>
+            <button id="sw-full-btn" class="sw-btn">⛶ სრული ეკრანი</button>
+          </div>
+          <div class="sw-canvas-viewport" id="sw-viewport">
+            <svg class="sw-scene" id="sw-svg" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="გრაფიკის მონიშვნები" role="img"></svg>
+          </div>
+        </div>
+        <div class="sw-canvas-info"><span id="sw-coordinate-info">კალიბრაციის გარეშე ფასის პუნქტები არ ჩანს.</span><span>მონიშვნები ორიგინალი სლაიდის კოორდინატებში ინახება.</span></div>
+      </div>
+      <aside class="sw-card sw-panel-sticky">
+        <h3>როგორ იმუშაო</h3>
+        <div class="sw-right-controls">
+          <p class="sw-help">ხაზვისას გამოიყენე მაუსი ან თითი. Measured Move: აირჩიე A, B და C. R/R: Entry, შემდეგ Stop.</p>
+          <p class="sw-help">„არჩევა“ რეჟიმში მონიშნე ობიექტი; გადაიტანე ან გადაადგილე საკონტროლო წერტილები. ტექსტს ორმაგი დაჭერით შეცვლი.</p>
+          <p class="sw-help">გრაფიკის მისამართი და ზომა უცვლელია — გადიდება არ გადაადგილებს მონიშვნებს.</p>
+          <button id="sw-save-now" class="sw-btn primary">შენახვა ახლა</button>
+          <button id="sw-clear" class="sw-btn">ჩემი მონიშვნების გასუფთავება</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+<footer id="ta-footer" class="site-footer"></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/site.js"></script>
+<script src="/assets/swing-math.js"></script>
+<script src="/assets/swing-student.js" defer></script>
+</body>
+</html>

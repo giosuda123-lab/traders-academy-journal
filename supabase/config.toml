@@ -1,0 +1,5 @@
+# Authenticated in swing-convert/index.ts via supabase.auth.getUser(token).
+# Gateway JWT checking is disabled to support publishable (sb_publishable_) keys;
+# the function itself checks a valid user token and profiles.is_admin.
+[functions.swing-convert]
+verify_jwt = false

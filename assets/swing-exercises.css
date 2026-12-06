@@ -1,0 +1,67 @@
+
+/* Opening Swing Setups — original Traders Academy charcoal/gold */
+.sw-wrap{max-width:1540px;margin:0 auto;padding:28px clamp(13px,3vw,32px) 70px;color:var(--text)}
+.sw-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:center;margin-bottom:23px}
+.sw-eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);text-transform:uppercase}
+.sw-title{font:600 clamp(25px,3.6vw,38px) 'Source Serif 4',Georgia,serif;margin:7px 0}
+.sw-lead{color:var(--text2);font-size:13px;line-height:1.8}
+.sw-card{background:var(--panel,#1C1913);border:1px solid var(--border,#393026);border-radius:14px;padding:18px;margin-bottom:16px}
+.sw-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:13px}
+.sw-btn,.sw-tool{font:600 12px Inter,sans-serif;border:1px solid var(--border);background:var(--panel2);color:var(--text2);padding:10px 13px;border-radius:8px;cursor:pointer}
+.sw-btn:hover,.sw-tool:hover{border-color:var(--accent-soft);color:var(--text)}
+.sw-btn:focus-visible,.sw-tool:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sw-btn.primary,.sw-tool.active{border-color:var(--accent);background:rgba(230,185,77,.15);color:var(--accent-light)}
+.sw-btn:disabled,.sw-tool:disabled{opacity:.45;cursor:not-allowed}
+.sw-text,.sw-input,.sw-select{width:100%;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);padding:10px 11px;min-height:40px;font:13px Inter,sans-serif}
+.sw-text:focus,.sw-input:focus,.sw-select:focus{outline:2px solid rgba(230,185,77,.35);border-color:var(--accent)}
+.sw-form label{display:flex;flex-direction:column;gap:7px;color:var(--text2);font-size:12px}
+.sw-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
+.sw-inline{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.sw-status{font-size:12px;color:var(--text2);line-height:1.6;min-height:18px}
+.sw-status[data-state=ok]{color:#7DCEA2}.sw-status[data-state=error]{color:#E98B80}
+.sw-lesson{display:block;width:100%;text-align:left;padding:17px;background:var(--panel);border:1px solid var(--border);border-radius:12px;cursor:pointer;color:var(--text)}
+.sw-lesson:hover{border-color:var(--accent-soft)}
+.sw-lesson strong{display:block;font-size:15px;margin-bottom:7px}
+.sw-lesson span{display:block;color:var(--text3);font-size:12px;line-height:1.6}
+.sw-editor{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:18px;align-items:start}
+.sw-work{min-width:0}
+.sw-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:12px;margin:12px 0}
+.sw-tool{padding:8px 10px;min-height:38px}
+.sw-tool[aria-pressed=true]{background:rgba(230,185,77,.2);border-color:var(--accent);color:var(--accent)}
+.sw-tool-settings{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:12px;margin-bottom:12px}
+.sw-tool-settings label{display:flex;align-items:center;gap:5px;color:var(--text2);font-size:11px}
+.sw-tool-settings input[type=number]{width:65px}
+.sw-tool-settings input[type=color]{width:38px;height:32px;padding:2px;border:1px solid var(--border);border-radius:5px;background:transparent}
+.sw-tool-settings input[type=checkbox]{accent-color:var(--accent)}
+.sw-canvas-viewport{position:relative;background:#0B0A09;border:1px solid #4A3D27;border-radius:11px;overflow:auto;max-height:75vh;min-height:260px;touch-action:pan-x pan-y;overscroll-behavior:contain}
+.sw-scene{display:block;max-width:none;height:auto;touch-action:none;user-select:none}
+.sw-scene.sw-hand{touch-action:pan-x pan-y;cursor:grab}
+.sw-scene text{user-select:none;pointer-events:visiblePainted}
+.sw-scene .sw-hit{cursor:pointer}
+.sw-scene .sw-handle{fill:var(--accent);stroke:#19150e;stroke-width:2;vector-effect:non-scaling-stroke;cursor:grab}
+.sw-scene [data-object]{cursor:pointer}
+.sw-canvas-info{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--text3);margin:9px 0}
+.sw-view-label{display:inline-block;padding:7px 12px;border:1px solid var(--accent-soft);color:var(--accent);background:rgba(230,185,77,.11);border-radius:7px;font-size:12px}
+.sw-view-label.answer{border-color:#69B28D;color:#92D8A7;background:rgba(105,178,141,.1)}
+.sw-help{font-size:12px;line-height:1.8;color:var(--text2)}
+.sw-work-heading{font-size:15px;font-weight:600;color:var(--text);margin:7px 0 11px}
+.sw-panel-sticky{position:sticky;top:18px}
+.sw-panel-sticky h3{font-size:15px;margin:0 0 14px}
+.sw-right-controls{display:grid;gap:13px}
+.sw-right-controls label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--text2)}
+.sw-fullscreen:fullscreen{background:#0C0B09;padding:12px;display:flex;flex-direction:column}
+.sw-fullscreen:fullscreen .sw-canvas-viewport{max-height:none;flex:1}
+.sw-slide-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:15px}
+.sw-slide-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;min-width:0}
+.sw-slide-card img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#fff;border-radius:7px;margin-bottom:10px}
+.sw-slide-card label{font-size:11px;color:var(--text2);display:block;margin:9px 0}
+.sw-slide-card strong{font-size:12px}
+.sw-exercise-row{border:1px solid var(--border);background:var(--panel);border-radius:11px;padding:15px;margin:12px 0}
+.sw-exercise-row .sw-form{margin:12px 0}
+.sw-calibrate{padding:10px;background:var(--panel2);border:1px dashed var(--accent-soft);border-radius:10px}
+.sw-calibrate img{display:block;width:100%;cursor:crosshair;touch-action:manipulation}
+.sw-calibrate figcaption{font-size:12px;color:var(--text2);margin:7px 0}
+.sw-rule{border:none;border-top:1px solid var(--border);margin:16px 0}
+.sw-hidden,[hidden]{display:none!important}
+@media(max-width:1000px){.sw-editor{grid-template-columns:minmax(0,1fr)}.sw-panel-sticky{position:static}.sw-right-controls{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+@media(max-width:600px){.sw-wrap{padding:18px 10px 50px}.sw-toolbar{gap:5px}.sw-tool{min-height:39px;padding:8px}.sw-slide-grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}}
