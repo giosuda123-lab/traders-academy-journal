@@ -237,6 +237,10 @@ function makeRow(ex={},i){
   if(!title||!blank||!answer||blank===answer){message.textContent='საჭიროა სათაური და ორი განსხვავებული სლაიდი';return}
   if(!slides.some(s=>s.id===blank&&s.purpose==='blank')||
      !slides.some(s=>s.id===answer&&s.purpose==='answer')){message.textContent='სლაიდების როლები შეასწორე';return}
+  const b=slides.find(s=>s.id===blank),a=slides.find(s=>s.id===answer);
+  if(Math.abs(b.width/b.height-a.width/a.height)>.01){
+    message.textContent='სლაიდების პროპორციები განსხვავდება — აირჩიე ერთი ზომის გრაფიკები';return;
+  }
   const payload={presentation_id:presentation.id,blank_slide_id:blank,answer_slide_id:answer,title,
    week_label:get('week_label').trim(),exercise_date:get('exercise_date')||null,
    instrument:get('instrument').trim(),timeframe:get('timeframe').trim(),
