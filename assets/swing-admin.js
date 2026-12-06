@@ -142,7 +142,7 @@ async function choosePresentation(id){
    const {error}=await db.from('swing_slides').update({purpose:select.value}).eq('id',slide.id);
    select.disabled=false;
    if(error){select.value=slide.purpose;msg('swa-action-status',error.message,'error')}
-   else{slide.purpose=select.value;msg('swa-action-status','სლაიდის როლი შენახულია','ok');drawExercises()}
+   else{slide.purpose=select.value;msg('swa-action-status','სლაიდის როლი შენახულია','ok');refreshPairOptions()}
   };
   label.append(select);card.append(title,img,label);host.append(card);
  });
@@ -151,6 +151,19 @@ async function choosePresentation(id){
 function slideOptions(role,selected){
  return '<option value="">აირჩიე სლაიდი</option>'+slides.filter(s=>s.purpose===role)
    .map(s=>option(s.id,'სლაიდი '+s.slide_index,selected)).join('');
+}
+function refreshPairOptions(){
+ // Preserve the administrator's as-yet-unsaved titles and calibration.
+ document.querySelectorAll('#swa-exercises .sw-exercise-row').forEach(row=>{
+  for(const [name,role] of [['blank_slide_id','blank'],['answer_slide_id','answer']]){
+   const select=row.querySelector('[name="'+name+'"]');
+   if(!select)continue;
+   const chosen=select.value;
+   select.innerHTML=slideOptions(role,chosen);
+   if([...select.options].some(option=>option.value===chosen))select.value=chosen;
+   else select.value='';
+  }
+ });
 }
 function field(label,name,value='',type='text',extra=''){
  return '<label>'+esc(label)+'<input class="sw-input" name="'+name+'" type="'+type+
@@ -203,9 +216,9 @@ function makeRow(ex={},i){
   img.onclick=e=>{
    const box=img.getBoundingClientRect(),y=(e.clientY-box.top)/box.height*s.height;
    const value=prompt('ამ ჰორიზონტალური დონის ფასი:');
-   if(value===null||!value.trim()||!Number.isFinite(Number(value))){hint.textContent='საჭიროა რიცხვითი ფასი';return}
+   if(value===null||!value.trim()||!Number.isFinite(Number(value.replace(',','.')))){hint.textContent='საჭიროა რიცხვითი ფასი';return}
    if(levels.length>=2)levels=[];
-   levels.push([y,Number(value)]);
+   levels.push([y,Number(value.replace(',','.'))]);
    if(levels.length===2){
      calibration={y1:levels[0][0],price1:levels[0][1],y2:levels[1][0],price2:levels[1][1]};
      if(!SwingMath.validCalibration(calibration)){levels=[];calibration={};hint.textContent='დონეები და ფასები უნდა განსხვავდებოდეს'}
