@@ -5,20 +5,18 @@
 // No conversion credentials or temporary CloudConvert URLs are exposed to browsers.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const allowedOrigins=new Set(["https://tradersacademy.ge","https://www.tradersacademy.ge"]);
-let requestOrigin="https://tradersacademy.ge";
-const getCors=()=>({
- "Access-Control-Allow-Origin":requestOrigin,
+const getCors=(origin:string)=>({
+ "Access-Control-Allow-Origin":origin,
  "Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type",
  "Access-Control-Allow-Methods":"POST,OPTIONS",
  "Vary":"Origin","Content-Type":"application/json"
 });
-const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:getCors()});
 const acceptable=(text:string)=>/^[a-z0-9/_-]{1,180}\.pptx$/i.test(text);
 Deno.serve(async req=>{
- const origin=req.headers.get("Origin")||"";
- if(origin&&!allowedOrigins.has(origin))return respond({error:"Origin not allowed"},403);
- requestOrigin=origin||"https://tradersacademy.ge";
- if(req.method==="OPTIONS")return new Response(null,{headers:getCors()});
+ const origin=req.headers.get("Origin")||"https://tradersacademy.ge";
+ if(!allowedOrigins.has(origin))return new Response(JSON.stringify({error:"Origin not allowed"}),{status:403});
+ const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:getCors(origin)});
+ if(req.method==="OPTIONS")return new Response(null,{headers:getCors(origin)});
  if(req.method!=="POST")return respond({error:"Method not allowed"},405);
  try{
   const url=Deno.env.get("SUPABASE_URL")!;
