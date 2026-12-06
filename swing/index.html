@@ -30,8 +30,14 @@
         <div class="sw-inline" style="margin-bottom:10px">
           <strong id="sw-view-label" class="sw-view-label">ჩემი ანალიზი</strong>
           <button id="sw-toggle-answer" class="sw-btn primary">მონიშნული გრაფიკის ნახვა</button>
+          <button id="sw-intro-toggle" class="sw-btn" hidden>ინსტრუქცია / კვირის სათაური</button>
           <button id="sw-retry" class="sw-btn" hidden>შენახვის ხელახლა ცდა</button>
         </div>
+        <section id="sw-intro-panel" class="sw-card" hidden>
+          <div class="sw-inline"><strong>პრეზენტაციის ინსტრუქცია და კვირის სათაური</strong>
+            <button id="sw-intro-close" class="sw-btn">დახურვა</button></div>
+          <div id="sw-intro-images" class="sw-slide-grid" style="margin-top:13px"></div>
+        </section>
         <div id="sw-draw-controls">
           <div class="sw-toolbar" role="toolbar" aria-label="ხაზვის ხელსაწყოები">
             <button class="sw-tool active" data-tool="select" aria-pressed="true">↖ არჩევა</button>
