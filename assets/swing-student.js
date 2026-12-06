@@ -198,6 +198,22 @@ function renderObject(o){
     {x:x1+5,y:B.y-6},{color:'#FF8585',size:o.font||19,parent:g});
   }
  }
+ // Give thin trend lines and freehand strokes an invisible, touch-friendly
+ // selection corridor. It sits BELOW the visible edit handles.
+ const touch={stroke:'transparent','stroke-width':Math.max(18,width*4),
+   fill:'none','pointer-events':'stroke','stroke-linecap':'round'};
+ if(o.type==='free'&&o.points?.length>1){
+   const d=o.points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
+   node('path',{d,...touch,class:'sw-hit'},g);
+ }else if(['line','arrow','measure','hline'].includes(o.type)){
+   const from=o.type==='hline'?{x:0,y:A.y}:A;
+   const to=o.type==='hline'?{x:slide.width,y:A.y}:B;
+   line(from,to,{...touch,class:'sw-hit'},g);
+ }else if(o.type==='mm'&&o.c){
+   line(A,B,{...touch,class:'sw-hit'},g);
+   const target=S.measuredMove(A,B,o.c,calibration).target;
+   line(o.c,target,{...touch,class:'sw-hit'},g);
+ }
  if(chosen===o.id&&!answer){
   const points=handlePoints(o);
   points.forEach(([name,p])=>node('circle',{cx:p.x,cy:p.y,r:Math.max(7,width*2.3),
@@ -449,7 +465,7 @@ viewport.addEventListener('wheel',e=>{
  if(e.ctrlKey||e.metaKey){e.preventDefault();zoomBy(e.deltaY<0?1.12:1/1.12)}
 },{passive:false});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)saveNow()});
-window.addEventListener('pagehide',saveLocal);
+window.addEventListener('pagehide',()=>{if(dirty)saveLocal()});
 db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){current=null;objects=[];location.reload()}});
 init().catch(error=>status('შეცდომა: '+error.message,'error'));
 })();
