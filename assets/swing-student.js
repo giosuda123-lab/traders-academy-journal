@@ -8,7 +8,7 @@ const svg=$('sw-svg'),viewport=$('sw-viewport');
 let user=null,enrolled=false,exercises=[],current=null,slide=null,objects=[],chosen=null;
 let answer=false,tool="select",zoom=1,calibration={},handStart=null;
 let action=null,pending=[],history=[],future=[],dirty=false,saveTimer=null,saveJob=Promise.resolve(),version=0;
-let imageURL=null,answerURL=null,loadToken=0,loadedEx=null;
+let imageURL=null,answerURL=null,loadToken=0,loadedEx=null,introSlides=[];
 const esc=TA.escapeHtml;
 function status(text,state){$('sw-status').textContent=text;$('sw-status').dataset.state=state||''}
 function saved(text,state){$('sw-save').textContent=text;$('sw-save').dataset.state=state||'';$('sw-retry').hidden=state!=='error'}
@@ -362,6 +362,7 @@ async function loadExercise(exercise){
  $('sw-ex-meta').textContent=[exercise.week_label,exercise.instrument,exercise.timeframe,exercise.exercise_date].filter(Boolean).join(' · ');
  status('იტვირთება...');saved('ინახება...');
  const ids=[exercise.blank_slide_id,exercise.answer_slide_id];
+ $('sw-intro-panel').hidden=true;$('sw-intro-toggle').hidden=true;introSlides=[];
  const {data:slides,error}=await db.from('swing_slides').select('id,image_path,width,height').in('id',ids);
  if(error)throw error;
  const blank=slides?.find(x=>x.id===exercise.blank_slide_id),marked=slides?.find(x=>x.id===exercise.answer_slide_id);
@@ -372,6 +373,27 @@ async function loadExercise(exercise){
  ]);
  if(token!==loadToken)return;
  slide=blank;imageURL=blankURL;answerURL=markedURL;
+ if(exercise.presentation_id){
+   const introResult=await db.from('swing_slides')
+    .select('id,slide_index,purpose,image_path,width,height')
+    .eq('presentation_id',exercise.presentation_id)
+    .in('purpose',['instruction','week']).order('slide_index');
+   if(introResult.error)throw introResult.error;
+   const intro=introResult.data||[];
+   const introURLs=await Promise.all(intro.map(x=>signed(x.image_path)));
+   if(token!==loadToken)return;
+   introSlides=intro.map((x,i)=>({...x,url:introURLs[i]}));
+   $('sw-intro-toggle').hidden=!introSlides.length;
+   $('sw-intro-images').replaceChildren();
+   for(const item of introSlides){
+     const card=document.createElement('div');card.className='sw-slide-card';
+     const title=document.createElement('strong');title.textContent=(item.purpose==='week'?'კვირის სათაური':'ინსტრუქცია')+' · სლაიდი '+item.slide_index;
+     const image=document.createElement('img');image.src=item.url;image.alt=title.textContent;
+     image.style.aspectRatio=item.width+'/'+item.height;image.style.cursor='zoom-in';
+     image.onclick=()=>window.open(item.url,'_blank','noopener,noreferrer');
+     card.append(title,image);$('sw-intro-images').append(card);
+   }
+ }
  if(attempt.error)throw attempt.error;
  objects=safeObjects(attempt.data?.objects||[]);
  try{
@@ -385,7 +407,7 @@ async function loadExercise(exercise){
 }
 async function list(){
  const {data,error}=await db.from('swing_exercises')
- .select('id,title,week_label,instrument,timeframe,exercise_date,calibration,blank_slide_id,answer_slide_id,published')
+.select('id,presentation_id,title,week_label,instrument,timeframe,exercise_date,calibration,blank_slide_id,answer_slide_id,published')
  .eq('published',true).order('sort_order').order('created_at',{ascending:false});
  if(error)throw error;
  exercises=data||[];$('sw-list').hidden=false;$('sw-editor').hidden=true;
@@ -431,6 +453,8 @@ $('sw-toggle-answer').onclick=async()=>{
  answer=!answer;pending=[];render();
 };
 $('sw-save-now').onclick=()=>saveNow();
+$('sw-intro-toggle').onclick=()=>{$('sw-intro-panel').hidden=!$('sw-intro-panel').hidden};
+$('sw-intro-close').onclick=()=>{$('sw-intro-panel').hidden=true};
 $('sw-retry').onclick=()=>saveNow();
 $('sw-back').onclick=async()=>{if(dirty)await saveNow();current=null;loadedEx=null;await list()};
 for(const id of ['sw-color','sw-width','sw-font','sw-opacity','sw-fillopacity','sw-side','sw-r1','sw-r2','sw-r3'])
