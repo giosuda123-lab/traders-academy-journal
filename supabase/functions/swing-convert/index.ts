@@ -87,7 +87,7 @@ Deno.serve(async req=>{
    if(String.fromCharCode(...bytes.subarray(0,4))!=="%PDF")
      return respond({error:"Unexpected converted file format"},502);
    const {error:uploadError}=await admin.storage.from("swing-exercises").upload(record.pdf_path,bytes,{
-     upsert:false,contentType:"application/pdf"
+     upsert:true,contentType:"application/pdf"
    });
    if(uploadError)return respond({error:"Cannot store converted PDF: "+uploadError.message},500);
    await admin.from("swing_import_jobs").update({status:"finished"}).eq("job_id",jobId);
