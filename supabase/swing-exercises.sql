@@ -159,4 +159,5 @@ create table if not exists public.swing_import_jobs (
 );
 alter table public.swing_import_jobs enable row level security;
 revoke all on public.swing_import_jobs from anon,authenticated;
--- Supabase Edge Function uses a secret service-role key, not browser RLS grants.
+-- The Edge Function creates, reads, and updates conversion jobs with its service role.
+grant select, insert, update on public.swing_import_jobs to service_role;
