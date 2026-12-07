@@ -68,7 +68,7 @@ a { color: inherit; }
   letter-spacing: 0.2px; text-decoration: none; color: var(--text);
   white-space: nowrap;
 }
-.nav-links { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+.nav-links { display: flex; align-items: center; gap: clamp(10px,1.3vw,20px); flex-wrap: nowrap; white-space: nowrap; }
 .nav-links a {
   text-decoration: none; color: var(--text2); font-size: 14px; transition: color 0.15s ease;
 }
@@ -81,7 +81,7 @@ a { color: inherit; }
 .nav-burger { display: none; background: none; border: none; color: var(--text); font-size: 22px; cursor: pointer; transition: transform 0.2s var(--ta-ease); }
 .nav-burger[aria-expanded="true"] { transform: rotate(90deg); }
 
-@media (max-width: 760px) {
+@media (max-width: 1060px) {
   .nav-links {
     position: absolute; top: 100%; left: 0; right: 0; background: var(--panel);
     border-bottom: 0.5px solid var(--border); flex-direction: column; align-items: flex-start;
@@ -438,3 +438,11 @@ textarea.input { resize: vertical; }
   text-underline-offset:3px;font-size:12px!important;cursor:pointer;text-align:left;
 }
 .ta-admin-forgot-password:hover{opacity:.85}
+
+.nav-account{position:relative;font-size:14px}
+.nav-account[hidden],#ta-login-link[hidden]{display:none!important}
+.nav-account summary{cursor:pointer;color:var(--text);padding:7px 0}
+.nav-account-items{position:absolute;right:0;top:100%;min-width:180px;display:grid;gap:4px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);box-shadow:0 8px 20px #0004}
+.nav-account-items a{padding:8px 10px}
+.nav-account:not([open]) .nav-account-items{display:none}
+@media(max-width:1060px){.nav-account-items{position:static;box-shadow:none}.nav-links.open{max-height:calc(100dvh - 64px);overflow:auto}}
