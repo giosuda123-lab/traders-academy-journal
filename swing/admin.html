@@ -13,7 +13,7 @@
 <main id="main" class="sw-wrap">
  <div class="sw-top"><div><div class="sw-eyebrow">ადმინისტრატორი · Price Action</div>
   <h1 class="sw-title">გახსნის სვინგ სეტაპები — მართვა</h1>
-  <p class="sw-lead">ატვირთე პრეზენტაცია, მიუთითე სლაიდების როლი, დააწყვილე მოუნიშნავი და მონიშნული გრაფიკები.</p></div>
+  <p class="sw-lead">ატვირთე პრეზენტაცია, გამოაქვეყნე მთლიანად და მოსწავლეები გვერდებს თანმიმდევრობით გადაფურცლავენ.</p></div>
   <div class="sw-inline"><a class="sw-btn" href="/swing/">← მოსწავლის ხედი</a><a class="sw-btn" href="/admin/">ადმინისტრატორის პანელი</a></div>
  </div>
  <p id="swa-status" class="sw-status" role="status" aria-live="polite">ავტორიზაცია მოწმდება...</p>
@@ -36,6 +36,9 @@
    </label>
   </section>
   <section id="swa-slides-section" hidden>
+   <button type="button" class="sw-btn primary" id="swa-publish-book">PDF-ის მთლიანად გამოქვეყნება</button>
+   <div id="swa-action-status" class="sw-status" role="status"></div>
+   <details><summary>ცალკეული სავარჯიშოების დაწყვილება</summary>
    <h2 class="sw-work-heading">3. სლაიდების თანმიმდევრობა და როლები</h2>
    <p class="sw-help">სლაიდებს პირვანდელი ნომრები შენარჩუნებული აქვთ. თითოეულს მიუთითე დანიშნულება.</p>
    <div id="swa-slides" class="sw-slide-grid"></div>
@@ -44,8 +47,7 @@
     <p class="sw-help">ერთი PPTX-იდან რამდენიმე სავარჯიშო შეგიძლია შექმნა. გრაფიკები ერთმანეთს ხელით შეუწყვილე.</p></div>
     <button class="sw-btn primary" id="swa-add-exercise">+ ახალი სავარჯიშო</button>
    </div>
-   <div id="swa-exercises"></div>
-   <div id="swa-action-status" class="sw-status" role="status"></div>
+   <div id="swa-exercises"></div></details>
   </section>
  </section>
 </main>
