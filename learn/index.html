@@ -152,10 +152,16 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 @media(max-width:640px){.lt-admin-fields{grid-template-columns:1fr}.lt-description{padding:12px}}
 
 </style>
+<style>
+.lt-top{flex-wrap:wrap}
+.lt-top .lt-practice{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:44px;padding:9px 18px;border-radius:9px;background:#e6b94d;color:#211b10;line-height:1.4;font-family:inherit;font-weight:700;font-size:16px;text-decoration:none}
+.lt-top .lt-practice:hover{background:#f3cb69;color:#211b10}
+.lt-top a:focus-visible{outline:2px solid #f3cb69;outline-offset:3px}
+</style>
 </head>
 <body>
 <main class="lt" id="main-content">
-<div class="lt-top"><div><div class="lt-brand"><b>✦</b> Trader's Academy</div><div class="lt-meta">LEARNING TERMINAL</div></div><div style="display:flex;align-items:center;flex-wrap:wrap;gap:14px"><a href="/swing/" style="color:var(--accent)">✦ გახსნის სვინგ სეტაპები</a><a href="/">← მთავარ საიტზე დაბრუნება</a></div></div>
+<div class="lt-top"><a class="lt-home" href="/" aria-label="Traders Academy — მთავარი გვერდი"><div class="lt-brand"><b>✦</b> Trader's Academy</div><div class="lt-meta">LEARNING TERMINAL</div></a><div style="display:flex;align-items:center;flex-wrap:wrap;gap:14px"><a class="lt-practice" href="/swing/">გახსნის სვინგ სეტაპები <span aria-hidden="true">→</span></a><a href="/">← მთავარ საიტზე დაბრუნება</a></div></div>
 <div class="lt-alert" id="auth-status" role="status">მიმდინარეობს ანგარიშის შემოწმება...</div><div id="auth-container" style="margin-bottom:18px"></div>
 <div class="lt-grid lt-access-hidden" id="course-content">
 <section class="lt-main" aria-label="ვიდეოგაკვეთილი">
