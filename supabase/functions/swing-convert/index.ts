@@ -1,5 +1,5 @@
 // Supabase Edge Function: swing-convert
-// Secrets: CLOUDCONVERT_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+// Secrets: CLOUDCONVERT_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
 // A PPTX is uploaded to the PRIVATE "swing-exercises" bucket by an admin.
 // This function creates/monitors CloudConvert PPTX -> PDF and stores the PDF privately.
 // No conversion credentials or temporary CloudConvert URLs are exposed to browsers.
@@ -21,16 +21,25 @@ Deno.serve(async req=>{
  try{
   const url=Deno.env.get("SUPABASE_URL")!;
   const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const anonKey=Deno.env.get("SUPABASE_ANON_KEY")!;
   const cloudKey=Deno.env.get("CLOUDCONVERT_API_KEY")!;
-  if(!url||!service||!cloudKey)return respond({error:"Server configuration missing"},503);
+  if(!url||!service||!anonKey||!cloudKey)return respond({error:"Server configuration missing"},503);
   const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
   if(!token)return respond({error:"Authorization required"},401);
-  const admin=createClient(url,service,{auth:{persistSession:false}});
-  const {data:userData,error:userError}=await admin.auth.getUser(token);
+  const caller=createClient(url,anonKey,{
+    auth:{persistSession:false},
+    global:{headers:{Authorization:"Bearer "+token}}
+  });
+  const {data:userData,error:userError}=await caller.auth.getUser(token);
   const user=userData?.user;
   if(userError||!user)return respond({error:"Invalid authentication"},401);
-  const {data:profile,error:profileError}=await admin.from("profiles").select("is_admin").eq("id",user.id).maybeSingle();
-  if(profileError||!profile?.is_admin)return respond({error:"Admin only"},403);
+  const {data:profile,error:profileError}=await caller.from("profiles").select("is_admin").eq("id",user.id).maybeSingle();
+  if(profileError){
+    console.error("Swing converter could not verify admin profile",profileError.code);
+    return respond({error:"Could not verify admin profile"},500);
+  }
+  if(profile?.is_admin!==true)return respond({error:"Admin only"},403);
+  const admin=createClient(url,service,{auth:{persistSession:false}});
   const body=await req.json();
   const action=body?.action;
   const headers={Authorization:"Bearer "+cloudKey,"Content-Type":"application/json"};
