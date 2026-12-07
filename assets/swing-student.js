@@ -353,6 +353,32 @@ function up(e){
  }
  try{svg.releasePointerCapture(e.pointerId)}catch{}
 }
+let readingPages=[], opening=false;
+async function openPage(exercise){
+ if(!exercise||opening)return;
+ opening=true;
+ const editor=$('sw-editor');
+ editor.inert=true;
+ try{
+  if(dirty){await saveNow();if(dirty)return}
+  await loadExercise(exercise);
+  const index=readingPages.findIndex(page=>page.id===exercise.id);
+  $('sw-pages').hidden=index<0;
+  $('sw-prev').disabled=index<=0;
+  $('sw-next').disabled=index<0||index===readingPages.length-1;
+  $('sw-position').textContent=(index+1)+' / '+readingPages.length;
+  $('sw-toggle-answer').hidden=!exercise.answer_slide_id;
+ }catch(error){
+  current=null;slide=null;editor.hidden=true;$('sw-list').hidden=false;
+  status('გახსნა ვერ მოხერხდა: '+error.message,'error');
+ }finally{editor.inert=false;opening=false}
+}
+function turnPage(offset){
+ const index=readingPages.findIndex(page=>page.id===current?.id);
+ if(index>=0)openPage(readingPages[index+offset]);
+}
+$('sw-prev').onclick=()=>turnPage(-1);
+$('sw-next').onclick=()=>turnPage(1);
 async function loadExercise(exercise){
  if(current&&dirty)await saveNow();
  const token=++loadToken;current=exercise;answer=false;objects=[];chosen=null;pending=[];history=[];future=[];version=0;dirty=false;
@@ -361,19 +387,19 @@ async function loadExercise(exercise){
  $('sw-ex-title').textContent=exercise.title;
  $('sw-ex-meta').textContent=[exercise.week_label,exercise.instrument,exercise.timeframe,exercise.exercise_date].filter(Boolean).join(' · ');
  status('იტვირთება...');saved('ინახება...');
- const ids=[exercise.blank_slide_id,exercise.answer_slide_id];
+ const ids=[exercise.blank_slide_id,exercise.answer_slide_id].filter(Boolean);
  $('sw-intro-panel').hidden=true;$('sw-intro-toggle').hidden=true;introSlides=[];
  const {data:slides,error}=await db.from('swing_slides').select('id,image_path,width,height').in('id',ids);
  if(error)throw error;
  const blank=slides?.find(x=>x.id===exercise.blank_slide_id),marked=slides?.find(x=>x.id===exercise.answer_slide_id);
- if(!blank||!marked)throw Error('სავარჯიშოს სლაიდები ვერ მოიძებნა');
+ if(!blank||(exercise.answer_slide_id&&!marked))throw Error('სავარჯიშოს სლაიდები ვერ მოიძებნა');
  const [blankURL,markedURL,attempt]=await Promise.all([
-   signed(blank.image_path),signed(marked.image_path),
+   signed(blank.image_path),marked?signed(marked.image_path):null,
    db.from('swing_attempts').select('objects,updated_at').eq('user_id',user.id).eq('exercise_id',exercise.id).maybeSingle()
  ]);
  if(token!==loadToken)return;
  slide=blank;imageURL=blankURL;answerURL=markedURL;
- if(exercise.presentation_id){
+ if(exercise.answer_slide_id&&exercise.presentation_id){
    const introResult=await db.from('swing_slides')
     .select('id,slide_index,purpose,image_path,width,height')
     .eq('presentation_id',exercise.presentation_id)
@@ -406,19 +432,33 @@ async function loadExercise(exercise){
  if(dirty)change();else status('გრაფიკი მზადაა','ok');
 }
 async function list(){
+ const rows=[];
+ for(let offset=0;;offset+=500){
  const {data,error}=await db.from('swing_exercises')
-.select('id,presentation_id,title,week_label,instrument,timeframe,exercise_date,calibration,blank_slide_id,answer_slide_id,published')
- .eq('published',true).order('sort_order').order('created_at',{ascending:false});
+.select('id,presentation_id,title,week_label,instrument,timeframe,exercise_date,calibration,blank_slide_id,answer_slide_id,published,sort_order')
+ .eq('published',true).order('sort_order').order('created_at',{ascending:false}).order('id').range(offset,offset+499);
  if(error)throw error;
- exercises=data||[];$('sw-list').hidden=false;$('sw-editor').hidden=true;
+ rows.push(...data);
+ if(data.length<500)break;
+ }
+ exercises=rows;$('sw-list').hidden=false;$('sw-editor').hidden=true;
  $('sw-list').replaceChildren();
  if(!exercises.length){status('გამოქვეყნებული სავარჯიშო ჯერ არ არის.','');return}
- status(exercises.length+' სავარჯიშო ხელმისაწვდომია','ok');
+ status('აირჩიე PDF ან სავარჯიშო','ok');
+ const books=new Map();
+ for(const ex of exercises){
+  if(ex.answer_slide_id)continue;
+  if(!books.has(ex.presentation_id))books.set(ex.presentation_id,[]);
+  books.get(ex.presentation_id).push(ex);
+ }
  exercises.forEach(ex=>{
+  const pages=ex.answer_slide_id?[]:books.get(ex.presentation_id);
+  if(pages.length&&pages[0]!==ex)return;
   const button=document.createElement('button');button.className='sw-lesson';button.type='button';
   const heading=document.createElement('strong');heading.textContent=ex.title;
   const line=document.createElement('span');line.textContent=[ex.week_label,ex.exercise_date,ex.instrument,ex.timeframe].filter(Boolean).join(' · ');
-  button.append(heading,line);button.onclick=()=>loadExercise(ex).catch(e=>status('გახსნა ვერ მოხერხდა: '+e.message,'error'));
+  button.append(heading,line);if(pages.length)line.textContent=pages.length+' გვერდი';
+  button.onclick=()=>{if(opening)return;readingPages=pages;openPage(ex)};
   $('sw-list').append(button);
  });
 }
@@ -456,7 +496,7 @@ $('sw-save-now').onclick=()=>saveNow();
 $('sw-intro-toggle').onclick=()=>{$('sw-intro-panel').hidden=!$('sw-intro-panel').hidden};
 $('sw-intro-close').onclick=()=>{$('sw-intro-panel').hidden=true};
 $('sw-retry').onclick=()=>saveNow();
-$('sw-back').onclick=async()=>{if(dirty)await saveNow();current=null;loadedEx=null;await list()};
+$('sw-back').onclick=async()=>{if(opening)return;if(dirty){await saveNow();if(dirty)return}current=null;loadedEx=null;await list()};
 for(const id of ['sw-color','sw-width','sw-font','sw-opacity','sw-fillopacity','sw-side','sw-r1','sw-r2','sw-r3'])
  $(id).addEventListener('change',styleChange);
 const zoomBy=factor=>{zoom=S.clamp(zoom*factor,1,5);render()};
