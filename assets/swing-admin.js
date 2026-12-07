@@ -96,7 +96,7 @@ async function importFile(e){
   const download=await db.storage.from(B).download(pdfPath);
   if(download.error)throw download.error;
   await toSlides(download.data,id);
-  msg('swa-import-progress','✓ სლაიდები შემოტანილია. მიუთითე როლები და წყვილები.','ok');
+  msg('swa-import-progress','✓ სლაიდები შემოტანილია. შეგიძლია PDF მთლიანად გამოაქვეყნო.','ok');
   $('swa-file').value='';await listPresentations(id);
  }catch(error){msg('swa-import-progress','შეცდომა: '+error.message,'error')}
  finally{busy=false;$('swa-upload-btn').disabled=false}
@@ -125,7 +125,7 @@ async function choosePresentation(id){
    db.from('swing_exercises').select('*').eq('presentation_id',id).order('sort_order')
  ]);
  if(slideRes.error)throw slideRes.error;if(exRes.error)throw exRes.error;
- slides=slideRes.data||[];exercises=exRes.data||[];
+ slides=slideRes.data||[];exercises=(exRes.data||[]).filter(ex=>ex.answer_slide_id);
  const urls=await Promise.all(slides.map(x=>signed(x.image_path)));
  const host=$('swa-slides');host.replaceChildren();
  slides.forEach((slide,i)=>{
@@ -146,7 +146,7 @@ async function choosePresentation(id){
   };
   label.append(select);card.append(title,img,label);host.append(card);
  });
- drawExercises();msg('swa-action-status','სლაიდები მზადაა — დააწყვილე სავარჯიშოები','ok');
+ drawExercises();msg('swa-action-status','გვერდები მზადაა','ok');
 }
 function slideOptions(role,selected){
  return '<option value="">აირჩიე სლაიდი</option>'+slides.filter(s=>s.purpose===role)
@@ -276,6 +276,24 @@ async function init(){
  $('swa-console').hidden=false;
  $('swa-import').onsubmit=e=>importFile(e).catch(err=>msg('swa-import-progress',err.message,'error'));
  $('swa-presentations').onchange=e=>choosePresentation(e.target.value).catch(err=>msg('swa-action-status',err.message,'error'));
+ $('swa-publish-book').onclick=async event=>{
+  const button=event.currentTarget;
+  const book=presentation;
+  if(!book||!book.slide_count||slides.length!==book.slide_count||slides.some(page=>page.presentation_id!==book.id)){
+   msg('swa-action-status','გამოსაქვეყნებლად აირჩიე სრულად ჩატვირთული PDF','error');return;
+  }
+  button.disabled=true;
+  try{
+   const pages=slides.map(page=>({
+    id:page.id,presentation_id:book.id,blank_slide_id:page.id,answer_slide_id:null,
+    title:book.title,sort_order:page.slide_index,published:true
+   }));
+   const {error}=await db.from('swing_exercises').upsert(pages,{onConflict:'id',ignoreDuplicates:true});
+   if(error)throw error;
+   msg('swa-action-status','✓ PDF გამოქვეყნებულია','ok');
+  }catch(error){msg('swa-action-status',error.message,'error')}
+  finally{button.disabled=false}
+ };
  $('swa-add-exercise').onclick=()=>{
   if(!presentation)return;
   exercises.push({title:'',published:false,calibration:{}});
