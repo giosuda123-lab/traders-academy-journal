@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex,nofollow">
     <title>გახსნის სვინგ სეტაპები | Traders Academy</title>
     <link rel="stylesheet" href="/assets/site.css">
-    <link rel="stylesheet" href="/assets/swing-exercises.css">
+    <link rel="stylesheet" href="/assets/swing-exercises.css?v=rail3">
   </head>
   <body>
     <a href="#main" class="skip-link">კონტენტზე გადასვლა</a>
@@ -31,24 +31,24 @@
           <button id="sw-back" type="button" title="სავარჯიშოებში დაბრუნება" aria-label="სავარჯიშოებში დაბრუნება">←</button>
           <strong id="sw-ex-title"></strong>
           <span id="sw-pages">
-            <button id="sw-prev" type="button" title="წინა გვერდი" aria-label="წინა გვერდი">‹</button>
+            <button id="sw-prev" type="button" title="წინა გვერდი" aria-label="წინა გვერდი"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l-7 7 7 7"/></svg><span class="sw-label">წინა</span></button>
             <input type="number" min="1" id="sw-jump" aria-label="გვერდის ნომერი">
             <span id="sw-position"></span>
-            <button id="sw-next" type="button" title="შემდეგი გვერდი" aria-label="შემდეგი გვერდი">›</button>
+            <button id="sw-next" type="button" title="შემდეგი გვერდი" aria-label="შემდეგი გვერდი"><span class="sw-label">შემდეგი</span><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5l7 7-7 7"/></svg></button>
           </span>
           <div id="sw-desktop-actions">
             <span id="sw-actions">
               <button id="sw-zoomout" type="button" title="შემცირება" aria-label="შემცირება">−</button>
               <span id="sw-zoom-label">100%</span>
               <button id="sw-zoomin" type="button" title="გადიდება" aria-label="გადიდება">+</button>
-              <button id="sw-zoomreset" type="button" title="ეკრანზე მორგება" aria-label="ეკრანზე მორგება">⊡</button>
-              <button id="sw-undo" type="button" title="ბოლო მოქმედების გაუქმება" aria-label="ბოლო მოქმედების გაუქმება">↶</button>
-              <button id="sw-redo" type="button" title="მოქმედების გამეორება" aria-label="მოქმედების გამეორება">↷</button>
+              <button id="sw-zoomreset" type="button" title="ეკრანზე მორგება" aria-label="ეკრანზე მორგება"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v11H3z M8 3h8 M8 22h8"/></svg></button>
+              <button id="sw-undo" type="button" title="ბოლო მოქმედების გაუქმება" aria-label="ბოლო მოქმედების გაუქმება"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4L3 9l5 5M3 9h11a6 6 0 010 12"/></svg></button>
+              <button id="sw-redo" type="button" title="მოქმედების გამეორება" aria-label="მოქმედების გამეორება"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l5 5-5 5m5-5H10a6 6 0 000 12"/></svg></button>
             </span>
           </div>
           <span id="sw-save" role="status"></span>
           <button id="sw-retry" type="button" title="ხელახლა ცდა" aria-label="ხელახლა ცდა">↻</button>
-          <button id="sw-full-btn" type="button" title="სრული ეკრანი" aria-label="სრული ეკრანი">⛶</button>
+          <button id="sw-full-btn" type="button" title="სრული ეკრანი" aria-label="სრული ეკრანი"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg><span class="sw-full-label">სრული ეკრანი</span></button>
           <details id="sw-menu">
             <summary title="სამუშაო მენიუ" aria-label="სამუშაო მენიუ">•••</summary>
             <div class="sw-menu-body">
@@ -122,8 +122,8 @@
               </button>
             </div>
           </details>
-          <button id="sw-style" type="button" title="პარამეტრები" aria-label="პარამეტრები">⚙</button>
-          <button id="sw-delete" type="button" title="შერჩეული ობიექტის წაშლა" aria-label="შერჩეული ობიექტის წაშლა">⌫</button>
+          <button id="sw-style" type="button" title="პარამეტრები" aria-label="პარამეტრები"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h8m4 0h6M3 17h2m4 0h12M11 4h4v6h-4zM5 14h4v6H5z"/></svg><span class="sw-label">პარამეტრები</span></button>
+          <button id="sw-delete" type="button" title="შერჩეული ობიექტის წაშლა" aria-label="შერჩეული ობიექტის წაშლა"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span class="sw-label">წაშლა</span></button>
         </div>
         <div class="sw-canvas-viewport" id="sw-viewport">
           <div id="sw-plane">
