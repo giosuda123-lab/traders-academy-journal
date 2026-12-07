@@ -359,6 +359,7 @@ function down(e){
    svg.setPointerCapture(e.pointerId);e.preventDefault();return;
  }
  if(tool==='text'){
+   e.preventDefault();
    editText(p);return;
  }
 
@@ -687,8 +688,8 @@ function editText(p,existing){
  note.setAttribute('aria-label','ტექსტი გრაფიკზე');note.value=existing?.text||'';
  note.style.left=(100*p.x/slide.width)+'%';note.style.top=(100*p.y/slide.height)+'%';
  if(p.x>slide.width*.75)note.style.transform='translateX(-100%)';
- $('sw-stage').append(note);note.focus();let cancelled=false;
- note.onkeydown=e=>{if(e.key==='Escape'){cancelled=true;note.blur()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();note.blur()}};
+ $('sw-stage').append(note);note.focus({preventScroll:true});let cancelled=false;
+ note.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){cancelled=true;note.blur()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();note.blur()}};
  note.onblur=()=>{const value=note.value.trim();note.remove();if(cancelled||!value)return;
   if(existing){checkpoint();objects[objects.indexOf(existing)]={...existing,text:value};render();change()}
   else commit({id:uid(),type:'text',a:p,text:value,...options()});
@@ -736,7 +737,7 @@ svg.addEventListener('pointerdown',e=>{
    if(action?.before)objects=action.before;
    action=null;handStart=null;touchTap=null;pinch=geometry();paint();return;
   }
-  if(['text','mm','rr'].includes(tool)){touchTap=e;return}
+  if(['text','mm','rr'].includes(tool)){if(tool==='text')e.preventDefault();touchTap=e;return}
  }
  down(e);
 });
