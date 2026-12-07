@@ -56,8 +56,15 @@ window.TA = (function(){
         <button type="button" class="nav-burger" id="ta-burger" aria-label="მენიუს გახსნა" aria-expanded="false" aria-controls="ta-nav-links">☰</button>
         <div class="nav-links" id="ta-nav-links">
           ${NAV_LINKS.map(([href, label]) => `<a href="${href}" ${activePath===href?'class="active" aria-current="page"':''}>${label}</a>`).join('')}
-          <a href="/account.html" ${activePath==='/account.html'?'class="active" aria-current="page"':''}>ანგარიში</a>
-          <a href="/journal/" class="nav-cta">Trade Journal</a>
+          <a href="/account.html" id="ta-login-link">შესვლა</a>
+          <details class="nav-account" id="ta-account-menu" hidden>
+            <summary>ჩემი ანგარიში</summary>
+            <div class="nav-account-items">
+              <a href="/account.html">ანგარიშის გვერდი</a>
+              <a href="/journal/">Trade ჟურნალი</a>
+              <a href="/learn/">ჩემი ვიდეოკურსი</a>
+            </div>
+          </details>
         </div>
       </nav>
     `;
@@ -88,13 +95,23 @@ window.TA = (function(){
     burger.addEventListener('click', () => { links.classList.contains('open') ? closeMenu(true) : openMenu(); });
     links.querySelectorAll('a').forEach(a => a.addEventListener('click', () => closeMenu(false)));
     // desktop-ზე ეკრანის გაფართოებისას მენიუს "ღია" მდგომარეობა არ უნდა ჩამორჩეს
-    window.addEventListener('resize', () => { if (window.innerWidth > 760) closeMenu(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 1060) closeMenu(false); });
 
     initCookieConsent();
     initAnalyticsClicks();
     initNavScrollEffects();
     mountScrollProgress();
-    mountCourseNav();
+    const account=document.getElementById('ta-account-menu');
+    const login=document.getElementById('ta-login-link');
+    sb.auth.onAuthStateChange((_event,session)=>{
+      login.hidden=Boolean(session?.user);
+      account.hidden=!login.hidden;
+      if(account.hidden)account.open=false;
+    });
+    document.addEventListener('click',e=>{if(!account.contains(e.target))account.open=false});
+    account.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&account.open){e.stopPropagation();account.open=false;account.querySelector('summary').focus()}
+    });
   }
 
   // ნავიგაციის ზოლს სქროლისას ემატება მსუბუქი ჩრდილი/ბორდერი - "სიღრმის"
@@ -192,18 +209,6 @@ window.TA = (function(){
     };
   }
 
-
-  async function mountCourseNav(){
-    try{
-      const {data:{user}}=await sb.auth.getUser();
-      if(!user)return;
-      const {data,error}=await sb.from('course_enrollments').select('course_id').eq('course_id','price-action-preview').eq('user_id',user.id).maybeSingle();
-      if(error||!data)return;
-      const links=document.getElementById('ta-nav-links');if(!links||links.querySelector('[data-course-link]'))return;
-      const a=document.createElement('a');a.href='/learn/';a.textContent='ჩემი ვიდეოკურსი';a.dataset.courseLink='true';a.className='nav-cta';
-      const account=links.querySelector('a[href="/account.html"]');links.insertBefore(a,account||null);
-    }catch(e){}
-  }
 
   function mountFooter(){
     const el = document.getElementById('ta-footer');
