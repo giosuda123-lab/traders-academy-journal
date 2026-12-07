@@ -217,6 +217,21 @@ function makeRow(ex={},i,pageOnly=false){
  '<div class="sw-inline" style="margin-top:10px"><button type="button" class="sw-btn" data-cal-clear>გასუფთავება</button>'+
  '<span data-cal-status class="sw-status"></span></div></div>'+
  '<div class="sw-inline" style="margin-top:15px"><button class="sw-btn primary" data-save type="button">✓ სავარჯიშოს შენახვა</button></div>';
+ if(ex.id&&!pageOnly){
+  const remove=document.createElement('button');
+  remove.type='button';remove.className='sw-btn';remove.textContent='სავარჯიშოს წაშლა';
+  row.querySelector('[data-save]').after(remove);
+  remove.onclick=async()=>{
+   if(!confirm('წაიშალოს „'+ex.title+'“ და ამ სავარჯიშოზე მოსწავლეების შენახული მონიშვნები?'))return;
+   remove.disabled=true;
+   try{
+    const {error}=await db.from('swing_exercises').delete().eq('id',ex.id).select('id').single();
+    if(error)throw error;
+    exercises=exercises.filter(item=>item.id!==ex.id);row.remove();
+    msg('swa-action-status','სავარჯიშო წაიშალა','ok');
+   }catch(error){row.querySelector('[data-row-status]').textContent=error.message;remove.disabled=false}
+  };
+ }
  let calibration=ex.calibration&&Object.keys(ex.calibration).length?{...ex.calibration}:{};
  const select=row.querySelector('[name=blank_slide_id]'),display=row.querySelector('[data-cal-image]');
  if(pageOnly){
