@@ -120,3 +120,13 @@ body:has(#sw-editor:not([hidden]))>:not(main),main:has(#sw-editor:not([hidden]))
 #sw-lines:has([aria-pressed=true])>summary{color:#ffd581;background:#3a3325;border-color:#75603a}
 #sw-editor button:focus-visible,#sw-editor summary:focus-visible{outline:2px solid #e5ba66;outline-offset:-2px}
 .sw-rail svg{pointer-events:none}
+
+#sw-editor{--rail-width:136px;grid-template-columns:var(--rail-width) minmax(0,1fr)}
+#sw-editor .sw-rail button,#sw-editor .sw-rail summary{width:calc(var(--rail-width) - 8px);display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:0 7px}
+.sw-label{font-size:12px;line-height:1.15}.sw-rail svg{flex:none}
+#sw-properties,#sw-palette,#sw-tool-hint:not(:empty){left:calc(var(--rail-width) + 6px)}
+#sw-properties,#sw-palette{max-width:calc(100% - var(--rail-width) - 12px)}
+#sw-svg[data-mode=text]{cursor:text}
+#sw-stage .sw-note{box-sizing:border-box;min-height:48px;padding:7px;line-height:1.4;border-radius:4px;outline:2px solid #e5ba66}
+@media(prefers-reduced-motion:no-preference){#sw-editor button,#sw-editor summary{transition:background-color 100ms,color 100ms,border-color 100ms}}
+@media(max-width:700px){#sw-editor{--rail-width:94px}#sw-editor .sw-rail button,#sw-editor .sw-rail summary{padding:0 3px;gap:3px}.sw-label{font-size:10px}.sw-rail svg{width:16px}}
