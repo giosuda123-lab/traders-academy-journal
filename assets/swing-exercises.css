@@ -65,3 +65,33 @@
 .sw-hidden,[hidden]{display:none!important}
 @media(max-width:1000px){.sw-editor{grid-template-columns:minmax(0,1fr)}.sw-panel-sticky{position:static}.sw-right-controls{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 @media(max-width:600px){.sw-wrap{padding:18px 10px 50px}.sw-toolbar{gap:5px}.sw-tool{min-height:39px;padding:8px}.sw-slide-grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}}
+
+body:has(#sw-editor:not([hidden])) .sw-wrap{max-width:none;padding:8px clamp(8px,1.3vw,24px)}
+.sw-wrap:has(#sw-editor:not([hidden]))>.sw-top{display:none}
+#sw-editor:fullscreen{background:#141311;padding:10px;overflow:auto}
+#sw-editor .sw-editor{display:block}
+#sw-editor .sw-panel-sticky{position:static;margin-top:12px}
+#sw-editor .sw-work{display:grid;grid-template-columns:108px minmax(0,1fr);gap:5px 10px}
+.sw-work>*{grid-column:2}
+#sw-draw-controls{display:contents}
+#sw-draw-controls .sw-toolbar{grid-column:1;grid-row:1 / span 6;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;margin:0;padding:4px;gap:3px}
+.sw-tool{font-size:11px;padding:5px}
+.sw-tool-settings,#sw-tool-hint{grid-column:2;margin:0;padding:4px}
+.sw-canvas-viewport{height:70dvh;max-height:none;min-height:220px;touch-action:none}
+#sw-stage{position:relative;margin-inline:auto}
+#sw-stage>img,#sw-stage>canvas,#sw-stage>svg{position:absolute;inset:0;width:100%;height:100%;max-width:none}
+#sw-stage>img,#sw-stage>canvas{pointer-events:none}
+#sw-svg.sw-hand{touch-action:none}
+#sw-jump{width:4em;text-align:center}
+.sw-note{position:absolute;z-index:2;width:min(220px,40%);color:#fff;background:#24221e;border:1px solid #d7ad54;font:16px sans-serif}
+#sw-editor:fullscreen .sw-canvas-viewport{height:76dvh}
+@media(max-width:740px){
+ #sw-editor .sw-work{display:block}
+ #sw-draw-controls .sw-toolbar{flex-direction:row;overflow-x:auto;margin-bottom:5px}
+ #sw-editor button{min-height:44px;min-width:44px}
+ .sw-tool{white-space:nowrap}
+ .sw-canvas-viewport{height:59dvh}
+}
+
+#sw-plane{position:relative}
+#sw-stage{position:absolute;margin:0}
