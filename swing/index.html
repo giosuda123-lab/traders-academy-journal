@@ -23,7 +23,7 @@
   <div id="sw-list" class="sw-list"></div>
   <section id="sw-editor" hidden>
     <div class="sw-top"><div><div id="sw-ex-title" class="sw-work-heading"></div><div id="sw-ex-meta" class="sw-lead"></div></div>
-      <div class="sw-inline"><button class="sw-btn" id="sw-back">← სავარჯიშოები</button><span id="sw-pages" hidden><button id="sw-prev" class="sw-btn">← წინა</button> <span id="sw-position" aria-live="polite"></span> <button id="sw-next" class="sw-btn">შემდეგი →</button></span><span id="sw-save" class="sw-status" role="status">შენახულია</span></div>
+      <div class="sw-inline"><button class="sw-btn" id="sw-back">← სავარჯიშოები</button><span id="sw-pages" hidden><button id="sw-prev" class="sw-btn">← წინა</button> <input type="number" min="1" id="sw-jump" aria-label="გვერდის ნომერი"><span id="sw-position" aria-live="polite"></span> <button id="sw-next" class="sw-btn">შემდეგი →</button></span><button id="sw-full-btn" class="sw-btn">⛶ სრული ეკრანი</button><span id="sw-save" class="sw-status" role="status">შენახულია</span></div>
     </div>
     <div class="sw-editor">
       <div class="sw-work">
@@ -71,11 +71,11 @@
         <div class="sw-fullscreen" id="sw-fullscreen">
           <div class="sw-inline" style="padding:7px 0">
             <button id="sw-zoomout" class="sw-btn">−</button><span id="sw-zoom-label">100%</span><button id="sw-zoomin" class="sw-btn">+</button>
-            <button id="sw-zoomreset" class="sw-btn">მასშტაბის აღდგენა</button>
-            <button id="sw-full-btn" class="sw-btn">⛶ სრული ეკრანი</button>
+            <button id="sw-zoomreset" class="sw-btn">ეკრანზე მორგება</button>
+            
           </div>
           <div class="sw-canvas-viewport" id="sw-viewport">
-            <svg class="sw-scene" id="sw-svg" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="გრაფიკის მონიშვნები" role="img"></svg>
+            <div id="sw-plane"><div id="sw-stage"><img id="sw-raster" alt=""><canvas id="sw-detail" hidden></canvas><svg class="sw-scene" id="sw-svg" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="გრაფიკის მონიშვნები" role="img"></svg></div></div>
           </div>
         </div>
         <div class="sw-canvas-info"><span id="sw-coordinate-info">კალიბრაციის გარეშე ფასის პუნქტები არ ჩანს.</span><span>მონიშვნები ორიგინალი სლაიდის კოორდინატებში ინახება.</span></div>
