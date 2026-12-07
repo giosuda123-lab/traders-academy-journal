@@ -75,9 +75,18 @@ async function toSlides(pdf,presentationId){
     width:Math.round(vp.width),height:Math.round(vp.height)});
  }
  await task.destroy();
- const {error}=await db.from('swing_slides').insert(records);if(error)throw error;
+ const {data:pages,error}=await db.from('swing_slides').insert(records).select('id,slide_index');if(error)throw error;
  const {error:metaError}=await db.from('swing_presentations').update({slide_count:records.length}).eq('id',presentationId);
  if(metaError)throw metaError;
+ return pages;
+}
+async function publishPages(book,slides){
+   const pages=slides.map(page=>({
+    id:page.id,presentation_id:book.id,blank_slide_id:page.id,answer_slide_id:null,
+    title:book.title,sort_order:page.slide_index,published:true
+   }));
+   const {error}=await db.from('swing_exercises').upsert(pages,{onConflict:'id',ignoreDuplicates:true});
+   if(error)throw error;
 }
 async function importFile(e){
  e.preventDefault();if(busy)return;
@@ -93,10 +102,15 @@ async function importFile(e){
   const pdfPath=type==='pptx'?await convert(path):path;
   const {error:updateError}=await db.from('swing_presentations').update({pdf_path:pdfPath}).eq('id',id);
   if(updateError)throw updateError;
-  const download=await db.storage.from(B).download(pdfPath);
-  if(download.error)throw download.error;
-  await toSlides(download.data,id);
-  msg('swa-import-progress','✓ სლაიდები შემოტანილია. შეგიძლია PDF მთლიანად გამოაქვეყნო.','ok');
+  let pdf=file;
+  if(type==='pptx'){
+   const download=await db.storage.from(B).download(pdfPath);
+   if(download.error)throw download.error;
+   pdf=download.data;
+  }
+  const pages=await toSlides(pdf,id);
+  await publishPages({id,title},pages);
+  msg('swa-import-progress','✓ პრეზენტაცია გამოქვეყნებულია','ok');
   $('swa-file').value='';await listPresentations(id);
  }catch(error){msg('swa-import-progress','შეცდომა: '+error.message,'error')}
  finally{busy=false;$('swa-upload-btn').disabled=false}
@@ -125,8 +139,12 @@ async function choosePresentation(id){
    db.from('swing_exercises').select('*').eq('presentation_id',id).order('sort_order')
  ]);
  if(slideRes.error)throw slideRes.error;if(exRes.error)throw exRes.error;
+ if(presentation?.id!==id)return;
  slides=slideRes.data||[];exercises=(exRes.data||[]).filter(ex=>ex.answer_slide_id);
- const urls=await Promise.all(slides.map(x=>signed(x.image_path)));
+ const {data:links,error:urlError}=slides.length?await db.storage.from(B).createSignedUrls(slides.map(page=>page.image_path),7200):{data:[]};
+ if(urlError)throw urlError;
+ if(presentation?.id!==id)return;
+ const urls=links.map(link=>link.signedUrl);
  const host=$('swa-slides');host.replaceChildren();
  slides.forEach((slide,i)=>{
   const card=document.createElement('article');card.className='sw-slide-card';
@@ -144,7 +162,17 @@ async function choosePresentation(id){
    if(error){select.value=slide.purpose;msg('swa-action-status',error.message,'error')}
    else{slide.purpose=select.value;msg('swa-action-status','სლაიდის როლი შენახულია','ok');refreshPairOptions()}
   };
-  label.append(select);card.append(title,img,label);host.append(card);
+  label.append(select);card.append(title,img,label);
+  const pageExercise=(exRes.data||[]).find(ex=>ex.id===slide.id&&!ex.answer_slide_id);
+  if(pageExercise){
+   const settings=document.createElement('details'),summary=document.createElement('summary');
+   summary.textContent='გვერდის ფასის კალიბრაცია';settings.append(summary);card.append(settings);
+   settings.ontoggle=()=>{
+    if(!settings.open||settings.children.length>1)return;
+    const row=makeRow(pageExercise,i,true);settings.append(row);
+   };
+  }
+  host.append(card);
  });
  drawExercises();msg('swa-action-status','გვერდები მზადაა','ok');
 }
@@ -169,7 +197,7 @@ function field(label,name,value='',type='text',extra=''){
  return '<label>'+esc(label)+'<input class="sw-input" name="'+name+'" type="'+type+
  '" value="'+esc(value||'')+'" '+extra+'></label>';
 }
-function makeRow(ex={},i){
+function makeRow(ex={},i,pageOnly=false){
  const row=document.createElement('section');row.className='sw-exercise-row';row.dataset.id=ex.id||'';
  row.innerHTML=
  '<div class="sw-inline"><strong>სავარჯიშო '+(i+1)+'</strong><span data-row-status class="sw-status">'+(ex.id?'შენახულია':'ახალი მონახაზი')+'</span></div>'+
@@ -191,6 +219,10 @@ function makeRow(ex={},i){
  '<div class="sw-inline" style="margin-top:15px"><button class="sw-btn primary" data-save type="button">✓ სავარჯიშოს შენახვა</button></div>';
  let calibration=ex.calibration&&Object.keys(ex.calibration).length?{...ex.calibration}:{};
  const select=row.querySelector('[name=blank_slide_id]'),display=row.querySelector('[data-cal-image]');
+ if(pageOnly){
+  row.querySelector('.sw-form').hidden=true;
+  select.replaceChildren(new Option('გვერდი',ex.blank_slide_id,true,true));
+ }
  const hint=row.querySelector('[data-cal-status]');
  async function showCalibration(){
   display.replaceChildren();
@@ -234,6 +266,15 @@ function makeRow(ex={},i){
   const get=name=>row.querySelector('[name="'+name+'"]').value;
   const title=get('title').trim(),blank=get('blank_slide_id'),answer=get('answer_slide_id');
   const message=row.querySelector('[data-row-status]');
+  if(pageOnly){
+   const button=row.querySelector('[data-save]');button.disabled=true;
+   try{
+    const {error}=await db.from('swing_exercises').update({calibration}).eq('id',ex.id);
+    if(error)throw error;
+    ex.calibration={...calibration};message.textContent='✓ კალიბრაცია შენახულია';
+   }catch(e){message.textContent=e.message}finally{button.disabled=false}
+   return;
+  }
   if(!title||!blank||!answer||blank===answer){message.textContent='საჭიროა სათაური და ორი განსხვავებული სლაიდი';return}
   if(!slides.some(s=>s.id===blank&&s.purpose==='blank')||
      !slides.some(s=>s.id===answer&&s.purpose==='answer')){message.textContent='სლაიდების როლები შეასწორე';return}
@@ -284,12 +325,7 @@ async function init(){
   }
   button.disabled=true;
   try{
-   const pages=slides.map(page=>({
-    id:page.id,presentation_id:book.id,blank_slide_id:page.id,answer_slide_id:null,
-    title:book.title,sort_order:page.slide_index,published:true
-   }));
-   const {error}=await db.from('swing_exercises').upsert(pages,{onConflict:'id',ignoreDuplicates:true});
-   if(error)throw error;
+   await publishPages(book,slides);
    msg('swa-action-status','✓ PDF გამოქვეყნებულია','ok');
   }catch(error){msg('swa-action-status',error.message,'error')}
   finally{button.disabled=false}
