@@ -20,11 +20,11 @@
  <div id="swa-auth" class="sw-card" hidden></div>
  <section id="swa-console" hidden>
   <section class="sw-card">
-   <h2 class="sw-work-heading">1. PowerPoint-ის ან PDF-ის ატვირთვა</h2>
+   <h2 class="sw-work-heading">PDF-ის გამოქვეყნება</h2>
    <form id="swa-import" class="sw-form">
     <label>პრეზენტაციის სათაური<input class="sw-input" id="swa-title" required maxlength="180" placeholder="მაგ. 02–06 ნოემბერი"></label>
     <label>ფაილი (.pptx ან .pdf)<input class="sw-input" id="swa-file" type="file" accept=".pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" required></label>
-    <button id="swa-upload-btn" class="sw-btn primary" type="submit">ატვირთვა და სლაიდების იმპორტი</button>
+    <button id="swa-upload-btn" class="sw-btn primary" type="submit">ატვირთვა და გამოქვეყნება</button>
    </form>
    <p class="sw-help">PPTX გადადის მაღალი სიზუსტის PDF-ში CloudConvert-ის სერვისით. სლაიდები ინდივიდუალურ PNG-ებად გადაიქცევა ორიგინალური მიმდევრობით. ფაილები რჩება კერძო Supabase Storage-ში.</p>
    <div id="swa-import-progress" class="sw-status" role="status"></div>
