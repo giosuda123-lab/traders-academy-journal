@@ -83,6 +83,8 @@ function requestDay(){
   $('workspace').inert=true;
   worker.postMessage($('date').value);
 }
+function freshReplayCursor(bars){return {index:0,minute:Math.max(0,(bars[0]?.rows.length??1)-1)}}
+function replayStepDelay(speed,remaining){return Math.max(8,Math.min(90,Math.floor(Math.min(360,speed*.72)/Math.max(1,remaining))))}
 function openSession(){
   pause();
   $('workspace').inert=false;
@@ -93,7 +95,7 @@ function openSession(){
   key=prefix+':timeline-v1';
   localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
   const legacy=localStorage.getItem(prefix+':'+frame);
-  state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{index:0,minute:0,trades:[]};
+  state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{...freshReplayCursor(bars),trades:[]};
   state.shapes??=[];
   state.orderHistory??=[];
   state.capital??=10000;
@@ -125,12 +127,14 @@ function openSession(){
 }
 $('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
 $('session').onchange=$('frame').onchange=openSession;
+let stepTimer=null;
 function pause(){
+  if(stepTimer!==null){clearTimeout(stepTimer);stepTimer=null;}
   clearInterval(timer);
   timer=null;
   $('play').textContent='▶ დაწყება';
 }
-function advance(){
+function advanceMinute(){
   if(finished()||state.guardLocked)return pause();
   const wasPending=!!state.order;
   const closed=state.trades.length;
@@ -140,10 +144,9 @@ function advance(){
     state.minute=0;
   }else state.minute++;
   const bar=bars[state.index];
-  const stop=$('stride').value==='minute'?state.minute:bar.rows.length-1;
-  for(;state.minute<=stop;state.minute++){const row=bar.rows[state.minute];if(!state.guardLocked)processMinute(state,row);if(sessionGuard(state,row[4],row[0])){pause();say(state.guardLocked);break}}
-  const actualStop=Math.min(state.minute,stop);
-  state.minute=actualStop;
+  const row=bar.rows[state.minute];
+  processMinute(state,row);
+  if(sessionGuard(state,row[4],row[0])){pause();say(state.guardLocked);}
   if(finished()){
     pause();
     if(state.order)state.orderHistory.push({...state.order,status:'Expired',eventTime:bar.rows.at(-1)[0]});
@@ -155,18 +158,36 @@ function advance(){
   if(offset>0)offset+=state.index-oldIndex;
   refresh();
 }
+function advance(){
+  if(stepTimer!==null)return;
+  if(finished()||state.guardLocked)return pause();
+  advanceMinute();
+  if($('stride').value!=='bar'||finished()||state.guardLocked)return;
+  const targetIndex=state.index,targetBar=bars[targetIndex],sessionState=state;
+  const remaining=targetBar.rows.length-1-state.minute;
+  if(remaining<=0)return;
+  const delay=replayStepDelay(Number($('speed').value)||1000,remaining);
+  function nextMinute(){
+    stepTimer=null;
+    if(state!==sessionState||bars[targetIndex]!==targetBar||state.index!==targetIndex||finished()||state.guardLocked)return;
+    advanceMinute();
+    if(!finished()&&!state.guardLocked&&state.index===targetIndex&&state.minute<targetBar.rows.length-1)stepTimer=setTimeout(nextMinute,delay);
+  }
+  stepTimer=setTimeout(nextMinute,delay);
+}
 $('play').onclick=()=>{
-  if(timer)return pause();
+  if(timer||stepTimer!==null)return pause();
   timer=setInterval(advance,+$('speed').value);
   $('play').textContent='Ⅱ პაუზა';
 };
 $('speed').onchange=()=>{if(timer){pause();$('play').click()}};
+$('stride').onchange=()=>pause();
 $('step').onclick=()=>{pause();advance()};
 $('reset').onclick=()=>{
   pause();
   if(confirm('დაიწყოს ახალი სავარჯიშო? არსებული ცდა შეინახება არქივში.')){
     try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
-    state={index:0,minute:0,shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
+    state={...freshReplayCursor(bars),shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
     resetTools();offset=initialOffset();vertical=0;zoomY=1;cursor=drag=null;tab='open';loadLimits();refresh();
   }
 };
@@ -187,7 +208,8 @@ $('seek').onclick=()=>{
  if(!confirm('დაიწყოს ახალი Replay? მიმდინარე ცდა შეინახება ლოკალურ არქივად.'))return;
  pause();
  try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
- state={...replayCursor(bars,minute),shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
+ const startingCursor=minute===bars[0]?.rows[0]?.[0]?freshReplayCursor(bars):replayCursor(bars,minute);
+ state={...startingCursor,shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
  loadLimits();resetTools();offset=initialOffset();vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
 };
 $('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';localStorage.setItem('es-panel-hidden',hidden?'1':'0');};
