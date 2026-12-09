@@ -1,23 +1,26 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=3');
+const worker=new Worker('engine.js?v=9');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
   loading=true;
   worker.postMessage({history:true,before,version,session:$('session').value,frame:+$('frame').value});
 }
+let revealCache=null;
 function revealed(){
+  if(revealCache?.bars===bars&&revealCache.index===state.index&&revealCache.minute===state.minute)return revealCache.data;
   const bar=bars[state.index];
   if(!bar)return [];
   const partial=barsFor(bar.rows.slice(0,state.minute+1),+$('frame').value)[0];
-  return [...bars.slice(0,state.index),partial];
+  const data=[...bars.slice(0,state.index),partial];
+  revealCache={bars,index:state.index,minute:state.minute,data};return data;
 }
 function finished(){
   return !bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
 }
-let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor;
+let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor,autoScale=true,manualRange=null;
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
 const time=(m,date)=>localStamp(m,date).slice(-5);
@@ -29,13 +32,14 @@ function setTheme(value){
   draw();
 }
 $('theme').onchange=()=>setTheme($('theme').value);
-$('ema').onchange=draw;
+$('ema').onchange=()=>{localStorage.setItem(userKey+':ema',$('ema').checked?'1':'0');draw()};
 setTheme(localStorage.getItem('es-theme')==='light'?'light':'dark');
 setupTools();
 async function init(){
   const user=await TA.getUser();
   if(!user){say('ჯერ შედი ანგარიშში');return}
   userKey='replay:'+user.id;
+  setupIndicators();
   TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
   const request=indexedDB.open('academy-es',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('files');
@@ -97,13 +101,27 @@ function openSession(){
   const date=$('date').value,session=$('session').value,frame=$('frame').value;
   const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<960);
   bars=barsFor(active,+frame);
-  key=[userKey,source.name,source.size,source.lastModified,date,session,frame].join(':');
+  const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
+  key=prefix+':timeline-v1';
   localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
-  state=JSON.parse(localStorage.getItem(key)||'null')||{index:0,trades:[]};
-  if(state.minute==null){
-    state.minute=bars.length&&localStorage.getItem(key)?bars[state.index].rows.length-1:0;
-  }
+  const legacy=localStorage.getItem(prefix+':'+frame);
+  state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{index:0,minute:0,trades:[]};
   state.shapes??=[];
+  state.orderHistory??=[];
+  state.capital??=10000;
+  $('capital').value=state.capital;
+  if(state.replayMinute==null){
+    const oldBar=bars[Math.max(0,Math.min(bars.length-1,state.index||0))];
+    state.replayMinute=oldBar?.rows[Math.max(0,Math.min(oldBar.rows.length-1,state.minute??oldBar.rows.length-1))]?.[0]??null;
+    for(const shape of state.shapes){
+      if(shape.coordinate==='time')continue;
+      if(shape.points.every(([i])=>i>=0&&i<bars.length)){
+        shape.points=shape.points.map(([i,p])=>[barStamp(date,bars[i].t),p]);
+        shape.coordinate='time';
+      }else shape.legacyFrame=+frame;
+    }
+  }
+  Object.assign(state,replayCursor(bars,state.replayMinute??bars[0]?.rows[0][0]));
   version++;
   past=[];
   loading=false;
@@ -111,7 +129,7 @@ function openSession(){
   loadEarlier();
   resetTools();
   offset=vertical=0;
-  zoomY=1;
+  zoomY=1;manualRange=null;
   $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
   $('level').value=revealed().at(-1)?.c??'';
@@ -139,8 +157,9 @@ function advance(){
   state.minute=stop;
   if(finished()){
     pause();
+    if(state.order)state.orderHistory.push({...state.order,status:'Expired',eventTime:bar.rows.at(-1)[0]});
     state.order=null;
-    if(state.position)closeTrade(state,bar.c,bar.rows.at(-1)[0],'End');
+    if(state.position)closeTrade(state,adversePrice(bar.c,-state.position.side,state.position.slippage),bar.rows.at(-1)[0],'End');
   }
   if(state.trades.length>closed)tab='history';
   else if(wasPending&&state.position)tab='open';
@@ -161,26 +180,61 @@ $('reset').onclick=()=>{
     openSession();
   }
 };
-$('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;draw()};
+$('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
+$('autoScale').onclick=()=>{autoScale=!autoScale;manualRange=null;vertical=0;zoomY=1;$('autoScale').setAttribute('aria-pressed',String(autoScale));draw()};
+$('capital').onchange=()=>{
+ if(!state)return;
+ if(!Number.isFinite($('capital').valueAsNumber)||$('capital').valueAsNumber<=0){$('capital').value=state.capital;return;}
+ state.capital=$('capital').valueAsNumber;refresh();
+};
+$('seek').onclick=()=>{
+ if(!state||!bars.length)return;
+ const match=/^(\d\d):(\d\d)$/.exec($('seekTime').value);
+ if(!match||+match[1]>23||+match[2]>59)return say('მიუთითე HH:MM (New York)');
+ let minute=+match[1]*60+ +match[2];
+ if($('session').value==='ETH'&&minute>=1080)minute-=1440;
+ if(!bars.some(b=>b.rows.some(r=>r[0]===minute)))return say('ეს წუთი სესიაში არ არის');
+ if(!confirm('დაიწყოს ახალი Replay? მიმდინარე ცდა შეინახება ლოკალურ არქივად.'))return;
+ pause();
+ try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
+ state={...replayCursor(bars,minute),shapes:[],trades:[],orderHistory:[],capital:state.capital};
+ resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
+};
+$('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';};
+$('chart').oncontextmenu=e=>{
+ e.preventDefault();if(!scale||!state||finished())return;
+ const menu=$('chartMenu'),price=scale.price(e.offsetY),last=revealed().at(-1).c;
+ $('contextPrice').textContent=price.toFixed(2);
+ for(const button of menu.querySelectorAll('[data-order-side]')){const side=+button.dataset.orderSide;const kind=(price-last)*side>0?'Stop':'Limit';button.textContent=(side===1?'Buy ':'Sell ')+kind;button.disabled=price===last||!!state.order||!!state.position;button.onclick=()=>{menu.hidden=true;$('kind').value=kind;$('kind').onchange();$('level').value=price;submit(side)}}
+ menu.style.left=Math.max(0,Math.min(e.offsetX,canvas.clientWidth-180))+'px';menu.style.top=Math.max(0,Math.min(e.offsetY,canvas.clientHeight-135))+'px';menu.hidden=false;
+};
+$('contextClose').onclick=()=>$('chartMenu').hidden=true;
+$('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').hidden=hidden;$('workspace').classList.toggle('ticket-closed',hidden);};
+
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
-$('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market'};
+$('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market';$('limitField').hidden=$('kind').value!=='Stop-Limit';if(state)refresh()};
 function submit(side){
   const kind=$('kind').value;
-  const [level,qty,risk,reward,fee]=['level','qty','risk','reward','fee'].map(id=>$(id).valueAsNumber);
-  const last=revealed().at(-1).c;
-  if(!Number.isInteger(qty)||qty<1||!(fee>=0)||![risk,reward].every(n=>n>0&&tick(n)===n))
+  const [level,qty,risk,reward,fee,limit,slippage]=['level','qty','risk','reward','fee','limitPrice','slippage'].map(id=>$(id).valueAsNumber);
+  const last=revealed().at(-1)?.c;
+  if(!Number.isFinite(last)||finished()||state.order||(state.position&&kind!=='Market'))return;
+  if(!Number.isInteger(slippage)||slippage<0||!Number.isInteger(qty)||qty<1||!(fee>=0)||![risk,reward].every(n=>n>0&&tick(n)===n))
     return say('შეამოწმე რაოდენობა, ხარჯი და SL/TP');
-  if(kind!=='Market'&&(!(level>0)||tick(level)!==level||(level-last)*side*(kind==='Stop'?1:-1)<=0))
+  if(kind!=='Market'&&(!(level>0)||tick(level)!==level||(level-last)*side*(kind==='Limit'?-1:1)<=0))
     return say('ფასი არასწორია · შეცვალე დონე ან Stop / Limit');
+  if(kind==='Stop-Limit'&&(!(limit>0)||tick(limit)!==limit||(limit-level)*side<0))return say('Stop-Limit: შეამოწმე Limit ფასი');
   const symbol=$('symbol').value;
-  const order={symbol,kind,side,qty,risk,reward,fee,level:kind==='Market'?last:level};
+  const order={symbol,kind,side,qty,risk,reward,fee,slippage,level:kind==='Market'?last:level,...(kind==='Stop-Limit'?{limit,triggered:false}:{})};
   if(kind==='Market'){
     const start=bars[state.index].rows[state.minute][0];
-    state.position={...order,start,entry:last,stop:last-side*risk,target:last+side*reward};
-    tab='open';
+    const fill=adversePrice(last,side,slippage);
+    executeMarket(state,order,fill,start);
+    state.orderHistory.push({...order,status:'Filled',fill,eventTime:start});
+    tab=state.position?'open':'history';
     say(symbol+' · შესრულდა '+last);
   }else{
-    state.order=order;
+    state.order={...order,id:Date.now()};
+    state.orderHistory.push({...state.order,status:'Pending',eventTime:bars[state.index].rows[state.minute][0]});
     tab='pending';
     say('ორდერი მიღებულია');
   }
@@ -188,18 +242,26 @@ function submit(side){
 }
 $('buy').onclick=()=>submit(1);
 $('sell').onclick=()=>submit(-1);
+function quickMarket(side){$('kind').value='Market';$('kind').onchange();submit(side)}
+$('quickBuy').onclick=()=>quickMarket(1);$('quickSell').onclick=()=>quickMarket(-1);
 $('exit').onclick=()=>{
   const b=revealed().at(-1);
-  if(state.position){closeTrade(state,b.c,b.rows.at(-1)[0],'Manual');tab='history'}
+  if(state.position){closeTrade(state,adversePrice(b.c,-state.position.side,state.position.slippage),b.rows.at(-1)[0],'Manual');tab='history'}
+  if(state.order)state.orderHistory.push({...state.order,status:'Cancelled',eventTime:b?.rows.at(-1)[0]});
   state.order=null;
   refresh();
 };
 function refresh(){
+  state.replayMinute=bars[state.index]?.rows[state.minute]?.[0]??null;
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
   $('clock').textContent=b?localStamp(b.rows.at(-1)[0]):'მონაცემები არ არის';
+  $('replayClock').textContent=$('clock').textContent;
+  $('quickBuy').disabled=$('quickSell').disabled=!!o||finished();
+  $('quickBuy').textContent=b?'Buy '+b.c.toFixed(2):'Buy · Market';$('quickSell').textContent=b?'Sell '+b.c.toFixed(2):'Sell · Market';
   $('step').disabled=$('play').disabled=finished();
-  $('buy').disabled=$('sell').disabled=!!(p||o)||$('step').disabled;
+  $('buy').disabled=$('sell').disabled=!!o||!!(p&&$('kind').value!=='Market')||$('step').disabled;
+  $('partial').disabled=!p;
   $('symbol').disabled=!!(p||o);
   $('exit').disabled=!p&&!o;
   $('exit').textContent=p?'პოზიციის დახურვა':'ორდერის გაუქმება';
@@ -207,9 +269,18 @@ function refresh(){
   $('position').textContent=p?side+' × '+p.qty+' · '+p.entry+' · '+money((b.c-p.entry)*p.side*p.qty*pointValue(p)-p.fee*p.qty):o?side+' '+o.kind+' × '+o.qty:'ღია პოზიცია არ არის';
   const net=t.reduce((sum,x)=>sum+x.net,0);
   $('stats').textContent=t.length+' გარიგება · მოგებული '+(t.length?Math.round(100*t.filter(x=>x.net>0).length/t.length):0)+'% · წმინდა '+money(net);
+  const balance=state.capital+net,unreal=p&&b?(b.c-p.entry)*p.side*p.qty*pointValue(p)-p.fee*p.qty:0;
+  $('accountSummary').textContent='Balance '+money(balance)+' · Equity '+money(balance+unreal)+' · Realized '+money(net)+' · Open '+money(unreal);
   updatePanel();
   draw();
 }
+$('partial').onclick=()=>{
+  const p=state.position,b=revealed().at(-1),qty=$('qty').valueAsNumber;
+  if(!p||!b||!Number.isInteger(qty)||qty<1||qty>p.qty)return say('შეამოწმე დასახური კონტრაქტების რაოდენობა');
+  closeTrade(state,adversePrice(b.c,-p.side,p.slippage),b.rows.at(-1)[0],'Partial',qty);
+  tab=state.position?'open':'history';
+  refresh();
+};
 $('symbol').onchange=()=>localStorage.setItem('es-symbol',$('symbol').value);
 setupDesk();
 $('export').onclick=()=>{
@@ -221,6 +292,43 @@ $('export').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 
+let indicators=[],indicatorCache=null;
+function setupIndicators(){
+ try{indicators=JSON.parse(localStorage.getItem(userKey+':indicators')||'[]')}catch{indicators=[]}
+ $('ema').checked=localStorage.getItem(userKey+':ema')==='1';
+ $('magnet').checked=localStorage.getItem(userKey+':magnet')==='1';
+ $('magnet').onchange=()=>localStorage.setItem(userKey+':magnet',$('magnet').checked?'1':'0');
+ const root=$('indicatorList');
+ function save(){localStorage.setItem(userKey+':indicators',JSON.stringify(indicators));indicatorCache=null;draw()}
+ function render(){
+  root.replaceChildren();
+  for(const item of indicators){
+   const row=document.createElement('div');row.className='indicator-row';
+   const label=document.createElement('span');label.textContent=item.kind;
+   const period=document.createElement('input');period.type='number';period.min=1;period.max=500;period.value=item.period;period.title='Period';period.disabled=['VWAP','Volume'].includes(item.kind);
+   period.onchange=()=>{item.period=Math.max(1,Math.min(500,Math.floor(+period.value||20)));period.value=item.period;save()};
+   const color=document.createElement('input');color.type='color';color.value=item.color;color.title='Color';color.oninput=()=>{item.color=color.value;save()};
+   const visibility=document.createElement('button');visibility.textContent=item.visible?'Hide':'Show';visibility.onclick=()=>{item.visible=!item.visible;save();render()};
+   const remove=document.createElement('button');remove.textContent='×';remove.title='Remove indicator';remove.onclick=()=>{indicators=indicators.filter(i=>i!==item);save();render()};
+   row.append(label,period,color,visibility,remove);root.append(row);
+  }
+ }
+ const search=$('indicatorSearch'),choices=$('indicatorChoices');
+ function filter(){choices.replaceChildren();for(const k of ['EMA','SMA','VWAP','ATR','Volume'].filter(x=>x.toLowerCase().includes(search.value.toLowerCase()))){
+  const btn=document.createElement('button');btn.textContent=k;btn.onclick=()=>{if(indicators.length>=12)return say('Maximum 12 indicators');indicators.push({kind:k,period:k==='ATR'?14:20,color:['#e7aa41','#4285f4','#a776e8','#26a69a'][indicators.length%4],visible:true});save();render()};choices.append(btn)
+ }}
+ search.oninput=filter;filter();render();
+ $('indicators').onclick=()=>$('indicatorDialog').showModal();
+ $('indicatorClose').onclick=()=>$('indicatorDialog').close();
+}
+function activeIndicatorSeries(){
+ const config=[$('ema').checked?{kind:'EMA',period:20,color:'#e7aa41',visible:true}:null,...indicators].filter(x=>x?.visible);
+ const signature=JSON.stringify([version,past.length,state.index,state.minute,config]);
+ if(indicatorCache?.signature===signature)return indicatorCache.series;
+ const known=[...past,...revealed()];
+ const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);let max=1;for(const n of values)if(n>max)max=n;return {...item,values,max}});
+ indicatorCache={signature,series};return series;
+}
 let paintFrame;
 function queueDraw(){
   if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()});
@@ -242,14 +350,16 @@ function draw(){
   if(start<=-past.length+25)loadEarlier();
   const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
   if(end>=0)visible.push(...revealed().slice(Math.max(0,start),end+1));
+  if(!visible.length){scale=null;return}
   const origin=count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>(index-start+origin+.6)*dx;
   const levels={};
   const p=state.position,o=state.order;
   if(p)Object.assign(levels,{entry:p.entry,stop:p.stop,target:p.target});
-  if(o&&o.kind!=='Market')levels.level=o.level;
-  const low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
-  const high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
+  if(o&&o.kind!=='Market'){levels.level=o.level;if(o.kind==='Stop-Limit')levels.limit=o.limit;}
+  let low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
+  let high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
+  if(!autoScale){manualRange??={low,high};({low,high}=manualRange)}
   const pad=Math.max(2,(high-low)*.12);
   const unit=(h-54)/(high-low+2*pad)*zoomY;
   const top=(high+low)/2+(h-54)/2/unit+vertical/unit;
@@ -274,13 +384,7 @@ function draw(){
     ctx.fillText(n.toFixed(2),w-61,y(n)+4);
   }
   let hover=visible.at(-1);
-  if($('ema').checked){
-    let ema;
-    for(const b of [...past.slice(Math.max(0,past.length+start-120),past.length+Math.min(0,start)),...revealed().slice(Math.max(0,start-120),Math.max(0,start)),...visible]){
-      ema=ema===undefined?b.c:ema+(b.c-ema)*2/21;
-      b.ema=ema;
-    }
-  }
+  const series=activeIndicatorSeries();
   visible.forEach((b,i)=>{
     const x=xAt(start+i);
     const date=b.date||$('date').value;
@@ -289,8 +393,11 @@ function draw(){
       ctx.fillStyle='#d7b97e';
       ctx.fillText(date.slice(5),x,40);
     }
-    if($('ema').checked && b.ema!==undefined && i && visible[i-1].ema!==undefined)
-      line(x-dx,y(visible[i-1].ema),x,y(b.ema),'#e7aa41');
+    for(const s of series){
+      if(s.kind==='Volume'||s.kind==='ATR')continue;
+      const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1];
+      if(i&&n!=null&&prev!=null)line(x-dx,y(prev),x,y(n),s.color);
+    }
     if(cursor&&Math.abs(cursor.x-x)<dx/2)hover=b;
     const color=b.c>=b.o?'#36bda0':'#eb6572';
     line(x,y(b.h),x,y(b.l),color);
@@ -301,6 +408,17 @@ function draw(){
       ctx.fillText(time(b.t,date),Math.max(0,x-14),h-7);
     }
   });
+  for(const s of series.filter(i=>['Volume','ATR'].includes(i.kind))){
+    const paneHeight=48,baseline=h-23-series.filter(i=>['Volume','ATR'].includes(i.kind)).indexOf(s)*55;
+    let max=1;for(let i=0;i<visible.length;i++)max=Math.max(max,s.values[start+i+past.length]||0);
+    ctx.fillStyle=colors.getPropertyValue('--bg');ctx.globalAlpha=.88;ctx.fillRect(0,baseline-paneHeight-8,w-65,paneHeight+8);ctx.globalAlpha=1;
+    visible.forEach((b,i)=>{
+      const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1],x=xAt(start+i);if(n==null)return;
+      if(s.kind==='Volume'){ctx.fillStyle=s.color;ctx.fillRect(x-dx*.32,baseline-n/max*paneHeight,dx*.64,n/max*paneHeight)}
+      else if(i&&prev!=null)line(x-dx,baseline-prev/max*paneHeight,x,baseline-n/max*paneHeight,s.color);
+    });
+    ctx.fillStyle=s.color;ctx.fillText(s.kind+(s.kind==='ATR'?' '+s.period:'')+' · '+(s.values[end+past.length]??0).toFixed(2),5,baseline-paneHeight+4);
+  }
   $('quote').textContent=localStamp(hover.t,hover.date)+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
   function mark(label,n,color){
     line(0,y(n),w,y(n),color);
@@ -311,9 +429,28 @@ function draw(){
   }
   mark($('symbol').value,visible.at(-1).c,'#a6b7cb');
   for(const [name,n] of Object.entries(levels)){
-    mark(({entry:'Entry',stop:'SL',target:'TP',level:o?.kind})[name],n,name==='stop'?'#ff7883':name==='target'?'#45d4ac':'#e9c37b');
+    mark(({entry:'Entry',stop:'SL',target:'TP',level:o?.triggered?'Triggered':o?.kind,limit:'Limit'})[name],n,name==='stop'?'#ff7883':name==='target'?'#45d4ac':'#e9c37b');
   }
+  scale.xAt=xAt;
   scale.indexAt=x=>Math.round(x/dx-.6+start-origin);
+  const frame=+$('frame').value,date=$('date').value,known=[...past,...revealed()];
+  const firstStamp=barStamp(known[0].date||date,known[0].t);
+  scale.firstStamp=firstStamp;
+  const lastStamp=barStamp(known.at(-1).date||date,known.at(-1).t);
+  scale.lastStamp=lastStamp;
+  scale.barAt=index=>known[index+past.length];
+  scale.stampAt=index=>{
+    const b=known[index+past.length];
+    if(b)return barStamp(b.date||date,b.t);
+    return index < -past.length ? firstStamp+(index+past.length)*frame : lastStamp+(index-state.index)*frame;
+  };
+  scale.indexForStamp=stamp=>{
+    if(stamp<firstStamp)return null;
+    if(stamp>lastStamp)return state.index+(stamp-lastStamp)/frame;
+    let lo=0,hi=known.length-1;
+    while(lo<hi){const mid=Math.ceil((lo+hi)/2),b=known[mid];if(barStamp(b.date||date,b.t)<=stamp)lo=mid;else hi=mid-1}
+    return lo-past.length;
+  };
   markers(ctx,xAt,y,w,h);
   renderTools(ctx,xAt,y,w,h);
   if(cursor&&!drag?.handle){
@@ -328,6 +465,7 @@ canvas.onwheel=e=>{
   e.preventDefault();
   if(!scale)return;
   if(e.offsetX>canvas.clientWidth-65){
+    if(autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
     zoomY=Math.max(.25,Math.min(8,zoomY*(e.deltaY>0?.88:1.12)));
     draw();
     return;
@@ -341,12 +479,16 @@ function limitOffset(n){
   return Math.max(-count+3,Math.min(Math.max(0,past.length+state.index-3),n));
 }
 canvas.onpointerdown=e=>{
+  if(e.button===2)return;
+  $('chartMenu').hidden=true;
   if(!scale||drag)return;
   if(startTool(e))return;
   pause();
   canvas.setPointerCapture(e.pointerId);
   const handle=Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
-  drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale};
+  const axis=!handle&&e.offsetX>canvas.clientWidth-65;
+  if(axis&&autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
+  drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale,axis,zoomY};
 };
 canvas.onpointermove=e=>{
   cursor={x:e.offsetX,y:e.offsetY};
@@ -354,10 +496,14 @@ canvas.onpointermove=e=>{
   if(drag){
     const n=scale.price(cursor.y);
     const p=state.position,o=state.order;
-    if(drag.handle==='level'){
-      if(o&&n>0&&(n-revealed().at(-1).c)*o.side*(o.kind==='Stop'?1:-1)>0)o.level=n;
+    if(drag.handle==='limit'){
+      if(o&&n>0&&(n-o.level)*o.side>=0)o.limit=n;
+    }else if(drag.handle==='level'){
+      if(o&&!o.triggered&&n>0&&(n-revealed().at(-1).c)*o.side*(o.kind==='Limit'?-1:1)>0&&(o.kind!=='Stop-Limit'||(o.limit-n)*o.side>=0))o.level=n;
     }else if(drag.handle){
       if(p&&(n-revealed().at(-1).c)*p.side*(drag.handle==='stop'?-1:1)>0)p[drag.handle]=n;
+    }else if(drag.axis){
+      zoomY=Math.max(.25,Math.min(8,drag.zoomY*Math.exp((cursor.y-drag.y)/180)));
     }else{
       offset=limitOffset(drag.offset+(cursor.x-drag.x)/drag.scale.dx);
       vertical=drag.vertical+cursor.y-drag.y;
@@ -368,16 +514,19 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
   if(endTool(e))return;
   if(!drag)return;
-  if(!drag.handle&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)<5)$('level').value=scale.price(e.offsetY);
+  if(!drag.handle&&!drag.axis&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)<5)$('level').value=scale.price(e.offsetY);
   drag=null;
   cursor=null;
   refresh();
 };
-canvas.onpointercancel=()=>{cancelTool();drag=cursor=null;refresh()};
+canvas.onpointercancel=()=>{if(shapeDrag&&selectedItem())selectedItem().points=shapeDrag.original;clearSelection();chooseTool('pan');cancelTool();drag=cursor=null;refresh()};
 canvas.onpointerleave=()=>{cursor=null;draw()};
 window.addEventListener('keydown',e=>{
   if(!state||e.target.closest('input,select,textarea')||$('workspace').inert)return;
-  if(e.key==='Escape')cancelTool();
+  if(e.key==='Escape'){$('chartMenu').hidden=true;cancelTool();clearSelection();chooseTool('pan');draw()}
+  if(e.key==='Delete'&&selectedItem())$('deleteShape').click();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&selectedItem()){e.preventDefault();shapeClipboard=JSON.parse(JSON.stringify(selectedItem()))}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'&&shapeClipboard){e.preventDefault();rememberShapes();const item=JSON.parse(JSON.stringify(shapeClipboard));item.locked=false;item.points=item.points.map(([i,p])=>[i,p+.5]);state.shapes.push(item);selectShape(state.shapes.length-1);refresh()}
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
