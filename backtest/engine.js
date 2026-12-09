@@ -127,6 +127,16 @@ function indicatorValues(bars,kind,period,sessionDate){
   result.push(value);
  }return result;
 }
+function sessionGuard(state,price,time){
+ if(state.guardLocked)return true;
+ const limits=state.limits||{},net=state.trades.reduce((s,t)=>s+t.net,0),pos=state.position;
+ const equityPnL=net+(pos?signedPnl(pos,price):0);
+ const reason=limits.loss>0&&equityPnL<=-limits.loss?'Daily loss limit':limits.profit>0&&equityPnL>=limits.profit?'Daily profit target':null;
+ if(!reason)return false;
+ if(pos)closeTrade(state,adversePrice(price,-pos.side,pos.slippage),time,reason);
+ if(state.order){state.orderHistory?.push({...state.order,status:'Cancelled',eventTime:time,reason});state.order=null;}
+ state.guardLocked=reason;return true;
+}
 function processMinute(state,[time,open,high,low,close]){
  let enteredOnLimit=false,intraminute=false;const order=state.order;
  if(order){const fill=pendingFill(order,open,high,low);if(fill){
