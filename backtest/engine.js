@@ -48,7 +48,7 @@ function barsFor(rows,frame) {
 }
 function closeTrade(state,price,time,reason) {
   const p=state.position;
-  const net=(price-p.entry)*p.side*p.qty*50-p.fee*p.qty;
+  const net=(price-p.entry)*p.side*p.qty*(p.symbol==='MES'?5:50)-p.fee*p.qty;
   state.trades.push({...p,price,time,reason,net});
   state.position=null;
 }
