@@ -497,10 +497,28 @@ function draw(){
   renderTools(ctx,xAt,y,w,h);ctx.restore();
   if(cursor&&!drag?.handle){
     ctx.setLineDash([4,4]);
-    if(cursor.x>=plotLeft()&&cursor.x<plotRight(w))line(cursor.x,0,cursor.x,h-18,'#9399a3');
+    if(cursor.x>=plotLeft()&&cursor.x<plotRight(w)){
+      const index=scale.indexAt(cursor.x),stamp=crosshairTimeAt(index,known,past.length,frame,$('session').value,date);
+      line(cursor.x,0,cursor.x,h-18,'#9399a3');
+      if(stamp){
+        const label=blindDay?time(stamp.minute,stamp.date):localStamp(stamp.minute,stamp.date);
+        ctx.save();ctx.setLineDash([]);ctx.font='11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+        const width=ctx.measureText(label).width+14,cx=Math.max(plotLeft()+width/2,Math.min(plotRight(w)-width/2,cursor.x));
+        ctx.fillStyle='#454a53';ctx.fillRect(cx-width/2,h-18,width,18);ctx.fillStyle='#fff';ctx.fillText(label,cx,h-9);ctx.restore();
+      }
+    }
     mark('',price(cursor.y),'#606773',true);
     ctx.setLineDash([]);
   }
+}
+function crosshairTimeAt(index,known,pastLength,frame,session,date){
+ const b=known[index+pastLength];
+ if(b)return {minute:b.t,date:b.date||date};
+ const last=known.at(-1);
+ if(!last||index+pastLength<known.length)return null;
+ const minute=last.t+(index+pastLength-known.length+1)*frame;
+ if(minute>=(session==='RTH'?960:1020))return null;
+ return {minute,date:last.date||date};
 }
 function priceZoom(current,logDelta){ // Numerical safety only: prevent overflow/underflow in Canvas price transforms.
  return Math.exp(Math.max(-14,Math.min(14,Math.log(current)+logDelta)));
@@ -560,7 +578,7 @@ canvas.onpointerup=e=>{
   if(!drag)return;
   if(!drag.handle&&!drag.axis&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)<5)$('level').value=scale.price(e.offsetY);
   drag=null;
-  cursor=null;
+  cursor=e.pointerType==='touch'?null:{x:e.offsetX,y:e.offsetY};
   refresh();
 };
 canvas.onpointercancel=()=>{if(shapeDrag&&selectedItem())selectedItem().points=shapeDrag.original;clearSelection();chooseTool('pan');cancelTool();drag=cursor=null;refresh()};
