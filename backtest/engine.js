@@ -94,6 +94,18 @@ function pendingFill(order,open,high,low){
  const lg=side===1?open<=limit:open>=limit,lt=side===1?low<=limit:high>=limit;
  return lg||lt?{entry:lg?open:limit,limit:true,gap:lg}:null;
 }
+function indicatorValues(bars,kind,period,sessionDate){
+ const result=[];let ema,sum=0,volume=0,pv=0,date=null,prev,atr;const window=[];
+ for(const b of bars){
+  let value=null;
+  if(kind==='EMA'){ema=ema==null?b.c:ema+(b.c-ema)*2/(period+1);value=ema}
+  else if(kind==='SMA'){window.push(b.c);sum+=b.c;if(window.length>period)sum-=window.shift();if(window.length===period)value=sum/period}
+  else if(kind==='VWAP'){const day=b.date||sessionDate;if(day!==date){date=day;pv=volume=0}pv+=(b.h+b.l+b.c)/3*b.v;volume+=b.v;value=volume?pv/volume:null}
+  else if(kind==='ATR'){const tr=prev==null?b.h-b.l:Math.max(b.h-b.l,Math.abs(b.h-prev),Math.abs(b.l-prev));if(atr==null){window.push(tr);sum+=tr;if(window.length===period)atr=sum/period}else atr=(atr*(period-1)+tr)/period;value=atr??null;prev=b.c}
+  else if(kind==='Volume')value=b.v;
+  result.push(value);
+ }return result;
+}
 function processMinute(state,[time,open,high,low]) {
   let enteredOnLimit=false;
   const order=state.order;
