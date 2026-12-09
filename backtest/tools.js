@@ -19,7 +19,7 @@ function setupTools(){
   color.type='color';
   color.id='ink';
   color.title='ხაზის ფერი';
-  color.value='#397cf6';
+  color.value=localStorage.getItem('es-drawing-color')||'#202020';
   $('inspector').insertBefore(color,$('width'));
   $('dismiss').onclick=()=>{cancelTool();chooseTool('pan')};
   for(const undo of [true,false]){
@@ -44,7 +44,7 @@ function setupTools(){
     cancelTool();
   };
   for(const [id,field,convert] of [['ink','color',String],['width','width',Number],['dash','dash',String],['fontSize','font',Number]]){
-    $(id).onchange=()=>{const item=selectedItem();if(!item)return;rememberShapes();item[field]=convert($(id).value);refresh()};
+    $(id).onchange=()=>{if(id==='ink')localStorage.setItem('es-drawing-color',$(id).value);const item=selectedItem();if(!item)return;rememberShapes();item[field]=convert($(id).value);refresh()};
   }
   $('deleteShape').onclick=()=>{if(!selectedItem())return;rememberShapes();state.shapes.splice(selectedShape,1);clearSelection();chooseTool('pan');refresh()};
   $('lockShape').onclick=()=>{const item=selectedItem();if(!item)return;rememberShapes();item.locked=!item.locked;$('lockShape').textContent=item.locked?'Unlock':'Lock';refresh()};
@@ -188,7 +188,7 @@ function endTool(e){
 function renderTools(ctx,xAt,y,w,h){
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0,0,w-62,h-18);
+  ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);
   ctx.clip();
   ctx.font='13px system-ui';
   ctx.lineWidth=1.7;
