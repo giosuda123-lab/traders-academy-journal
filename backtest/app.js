@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=9');
+const worker=new Worker('engine.js?v=11');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -135,7 +135,7 @@ function openSession(){
   $('level').value=revealed().at(-1)?.c??'';
   refresh();
 }
-$('date').onchange=requestDay;
+$('date').onchange=()=>{blindDay=false;$('date').classList.remove('blind');requestDay()};
 $('session').onchange=$('frame').onchange=openSession;
 function pause(){
   clearInterval(timer);
@@ -215,16 +215,15 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 $('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market';$('limitField').hidden=$('kind').value!=='Stop-Limit';if(state)refresh()};
 function submit(side){
   const kind=$('kind').value;
-  const [level,qty,risk,reward,fee,limit,slippage]=['level','qty','risk','reward','fee','limitPrice','slippage'].map(id=>$(id).valueAsNumber);
+  const ticket=getTicket(side);if(ticket.error)return say(ticket.error);
+  const order=ticket.order,{level,qty,risk,reward,fee,limit,slippage,symbol}=order;
   const last=revealed().at(-1)?.c;
   if(!Number.isFinite(last)||finished()||state.order||(state.position&&kind!=='Market'))return;
-  if(!Number.isInteger(slippage)||slippage<0||!Number.isInteger(qty)||qty<1||!(fee>=0)||![risk,reward].every(n=>n>0&&tick(n)===n))
-    return say('შეამოწმე რაოდენობა, ხარჯი და SL/TP');
+
   if(kind!=='Market'&&(!(level>0)||tick(level)!==level||(level-last)*side*(kind==='Limit'?-1:1)<=0))
     return say('ფასი არასწორია · შეცვალე დონე ან Stop / Limit');
   if(kind==='Stop-Limit'&&(!(limit>0)||tick(limit)!==limit||(limit-level)*side<0))return say('Stop-Limit: შეამოწმე Limit ფასი');
-  const symbol=$('symbol').value;
-  const order={symbol,kind,side,qty,risk,reward,fee,slippage,level:kind==='Market'?last:level,...(kind==='Stop-Limit'?{limit,triggered:false}:{})};
+
   if(kind==='Market'){
     const start=bars[state.index].rows[state.minute][0];
     const fill=adversePrice(last,side,slippage);
@@ -255,7 +254,7 @@ function refresh(){
   state.replayMinute=bars[state.index]?.rows[state.minute]?.[0]??null;
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
-  $('clock').textContent=b?localStamp(b.rows.at(-1)[0]):'მონაცემები არ არის';
+  $('clock').textContent=b?(blindDay?time(b.rows.at(-1)[0]):localStamp(b.rows.at(-1)[0])):'მონაცემები არ არის';
   $('replayClock').textContent=$('clock').textContent;
   $('quickBuy').disabled=$('quickSell').disabled=!!o||finished();
   $('quickBuy').textContent=b?'Buy '+b.c.toFixed(2):'Buy · Market';$('quickSell').textContent=b?'Sell '+b.c.toFixed(2):'Sell · Market';
@@ -271,6 +270,8 @@ function refresh(){
   $('stats').textContent=t.length+' გარიგება · მოგებული '+(t.length?Math.round(100*t.filter(x=>x.net>0).length/t.length):0)+'% · წმინდა '+money(net);
   const balance=state.capital+net,unreal=p&&b?(b.c-p.entry)*p.side*p.qty*pointValue(p)-p.fee*p.qty:0;
   $('accountSummary').textContent='Balance '+money(balance)+' · Equity '+money(balance+unreal)+' · Realized '+money(net)+' · Open '+money(unreal);
+  updateTicket();
+  $('be').disabled=$('reverse').disabled=!p;$('cancelOrders').disabled=!o;
   updatePanel();
   draw();
 }
@@ -343,20 +344,18 @@ function draw(){
   ctx.setTransform(d,0,0,d,0,0);
   ctx.clearRect(0,0,w,h);
   $('quote').textContent='';
-  if(!bars.length){scale=null;return}
+  if(!bars.length){scale=null;$('tradeLabels').replaceChildren();return}
   const shift=Math.floor(offset);
   const end=state.index-shift;
   const start=Math.max(-past.length,end-count+1);
   if(start<=-past.length+25)loadEarlier();
   const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
   if(end>=0)visible.push(...revealed().slice(Math.max(0,start),end+1));
-  if(!visible.length){scale=null;return}
+  if(!visible.length){scale=null;$('tradeLabels').replaceChildren();return}
   const origin=count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>(index-start+origin+.6)*dx;
-  const levels={};
+  const levels=bracketLevels();
   const p=state.position,o=state.order;
-  if(p)Object.assign(levels,{entry:p.entry,stop:p.stop,target:p.target});
-  if(o&&o.kind!=='Market'){levels.level=o.level;if(o.kind==='Stop-Limit')levels.limit=o.limit;}
   let low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
   let high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
   if(!autoScale){manualRange??={low,high};({low,high}=manualRange)}
@@ -391,7 +390,7 @@ function draw(){
     if(!i||date!==(visible[i-1].date||$('date').value)){
       line(x-dx/2,25,x-dx/2,h-18,'#887445');
       ctx.fillStyle='#d7b97e';
-      ctx.fillText(date.slice(5),x,40);
+      ctx.fillText(blindDay?'Session':date.slice(5),x,40);
     }
     for(const s of series){
       if(s.kind==='Volume'||s.kind==='ATR')continue;
@@ -419,7 +418,7 @@ function draw(){
     });
     ctx.fillStyle=s.color;ctx.fillText(s.kind+(s.kind==='ATR'?' '+s.period:'')+' · '+(s.values[end+past.length]??0).toFixed(2),5,baseline-paneHeight+4);
   }
-  $('quote').textContent=localStamp(hover.t,hover.date)+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
+  $('quote').textContent=(blindDay?time(hover.t,hover.date):localStamp(hover.t,hover.date))+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
   function mark(label,n,color){
     line(0,y(n),w,y(n),color);
     ctx.fillStyle=color;
@@ -427,9 +426,9 @@ function draw(){
     ctx.fillStyle='#101318';
     ctx.fillText(label+' '+n.toFixed(2),w-104,y(n)+4);
   }
-  mark($('symbol').value,visible.at(-1).c,'#a6b7cb');
+  mark($('symbol').value,revealed().at(-1).c,'#a6b7cb');
   for(const [name,n] of Object.entries(levels)){
-    mark(({entry:'Entry',stop:'SL',target:'TP',level:o?.triggered?'Triggered':o?.kind,limit:'Limit'})[name],n,name==='stop'?'#ff7883':name==='target'?'#45d4ac':'#e9c37b');
+    mark('',n,['stop','pendingSL'].includes(name)?'#e75163':['target','tp2','pendingTP'].includes(name)?'#20a884':'#3286fa');
   }
   scale.xAt=xAt;
   scale.indexAt=x=>Math.round(x/dx-.6+start-origin);
@@ -451,6 +450,7 @@ function draw(){
     while(lo<hi){const mid=Math.ceil((lo+hi)/2),b=known[mid];if(barStamp(b.date||date,b.t)<=stamp)lo=mid;else hi=mid-1}
     return lo-past.length;
   };
+  renderTradeLabels(y,w,h);
   markers(ctx,xAt,y,w,h);
   renderTools(ctx,xAt,y,w,h);
   if(cursor&&!drag?.handle){
@@ -496,12 +496,7 @@ canvas.onpointermove=e=>{
   if(drag){
     const n=scale.price(cursor.y);
     const p=state.position,o=state.order;
-    if(drag.handle==='limit'){
-      if(o&&n>0&&(n-o.level)*o.side>=0)o.limit=n;
-    }else if(drag.handle==='level'){
-      if(o&&!o.triggered&&n>0&&(n-revealed().at(-1).c)*o.side*(o.kind==='Limit'?-1:1)>0&&(o.kind!=='Stop-Limit'||(o.limit-n)*o.side>=0))o.level=n;
-    }else if(drag.handle){
-      if(p&&(n-revealed().at(-1).c)*p.side*(drag.handle==='stop'?-1:1)>0)p[drag.handle]=n;
+    if(drag.handle){setBracketLevel(drag.handle,n);
     }else if(drag.axis){
       zoomY=Math.max(.25,Math.min(8,drag.zoomY*Math.exp((cursor.y-drag.y)/180)));
     }else{
@@ -530,4 +525,5 @@ window.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
+setupPremium();
 init().catch(()=>say('ანგარიში ვერ გაიხსნა'));
