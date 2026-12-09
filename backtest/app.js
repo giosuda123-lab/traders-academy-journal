@@ -1,14 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=14');
+const worker=new Worker('engine.js?v=16');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
   loading=true;
   worker.postMessage({history:true,before,version,session:$('session').value,frame:+$('frame').value});
 }
-let revealCache=null;
+let revealCache=null,researchMode=false,allReplayDates=[],allRthDates=[],dayEmaSeed=null,filterRequest=0,filterActive=false;
 function revealed(){
   if(revealCache?.bars===bars&&revealCache.index===state.index&&revealCache.minute===state.minute)return revealCache.data;
   const bar=bars[state.index];
@@ -18,7 +18,7 @@ function revealed(){
   revealCache={bars,index:state.index,minute:state.minute,data};return data;
 }
 function finished(){
-  return !bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
+  return researchMode||!bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
 }
 let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor,autoScale=true,manualRange=null;
 const say=text=>$('message').textContent=text;
@@ -54,6 +54,7 @@ async function init(){
 $('historyRetry').onclick=()=>openSharedHistory(true);
 worker.onerror=()=>historyFail('ისტორიის დამუშავების შეცდომა · განაახლე გვერდი');
 worker.onmessage=({data})=>{
+  if(data.screener){if(data.id===filterRequest)receiveDayFilter(data);return;}
   if(data.history){
     if(data.version!==version)return;
     past=data.history.concat(past);
@@ -65,6 +66,7 @@ worker.onmessage=({data})=>{
   if(data.error){if(data.attempt!=null)historyWorkerError(data);else say(data.error);return}
   if(data.dates){
     if(!historyParsed(data))return;
+    allReplayDates=data.dates;allRthDates=data.rthDates;filterActive=false;
     $('date').replaceChildren(...data.dates.map(d=>new Option(d,d)));
     const saved=JSON.parse(localStorage.getItem(userKey)||'{}');
     $('date').value=data.dates.includes(saved.date)?saved.date:data.dates.find(d=>data.rthDates.includes(d))||data.dates[0];
@@ -73,7 +75,7 @@ worker.onmessage=({data})=>{
     historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
     requestDay();
   }else if(data.date===$('date').value){
-    rows=data.rows;
+    rows=data.rows;dayEmaSeed=data.emaSeed??null;
     $('workspace').hidden=false;
     openSession();
   }
@@ -92,10 +94,11 @@ function openSession(){
   const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<960);
   bars=barsFor(active,+frame);
   const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
-  key=prefix+':timeline-v1';
+  key=prefix+(researchMode?':research-v1':':timeline-v1');
   localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
-  const legacy=localStorage.getItem(prefix+':'+frame);
+  const legacy=researchMode?null:localStorage.getItem(prefix+':'+frame);
   state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{...freshReplayCursor(bars),trades:[]};
+  if(researchMode){state.position=null;state.order=null;state.trades=[];state.orderHistory=[];state.guardLocked=null;}
   state.shapes??=[];
   state.orderHistory??=[];
   state.capital??=10000;
@@ -111,15 +114,15 @@ function openSession(){
       }else shape.legacyFrame=+frame;
     }
   }
-  Object.assign(state,replayCursor(bars,state.replayMinute??bars[0]?.rows[0][0]));
+  Object.assign(state,researchMode?{index:Math.max(0,bars.length-1),minute:Math.max(0,(bars.at(-1)?.rows.length??1)-1)}:replayCursor(bars,state.replayMinute??bars[0]?.rows[0][0]));
   version++;
   past=[];
   loading=false;
   before=date;
   loadEarlier();
   resetTools();
-  offset=initialOffset();vertical=0;
-  zoomY=1;manualRange=null;
+  if(researchMode){count=Math.max(12,bars.length+4);offset=-2;}else{count=80;offset=initialOffset();}
+  vertical=0;zoomY=1;manualRange=null;autoScale=true;$('autoScale').setAttribute('aria-pressed','true');
   $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
   $('level').value=revealed().at(-1)?.c??'';
@@ -184,6 +187,7 @@ $('speed').onchange=()=>{if(timer){pause();$('play').click()}};
 $('stride').onchange=()=>pause();
 $('step').onclick=()=>{pause();advance()};
 $('reset').onclick=()=>{
+  if(researchMode)return;
   pause();
   if(confirm('დაიწყოს ახალი სავარჯიშო? არსებული ცდა შეინახება არქივში.')){
     try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
@@ -191,7 +195,7 @@ $('reset').onclick=()=>{
     resetTools();offset=initialOffset();vertical=0;zoomY=1;cursor=drag=null;tab='open';loadLimits();refresh();
   }
 };
-$('fit').onclick=()=>{count=80;offset=initialOffset();vertical=0;zoomY=1;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
+$('fit').onclick=()=>{count=researchMode?Math.max(12,bars.length+4):80;offset=researchMode?-2:initialOffset();vertical=0;zoomY=1;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
 $('autoScale').onclick=()=>{autoScale=!autoScale;manualRange=null;vertical=0;zoomY=1;$('autoScale').setAttribute('aria-pressed',String(autoScale));draw()};
 $('capital').onchange=()=>{
  if(!state)return;
@@ -199,7 +203,7 @@ $('capital').onchange=()=>{
  state.capital=$('capital').valueAsNumber;refresh();
 };
 $('seek').onclick=()=>{
- if(!state||!bars.length)return;
+ if(researchMode||!state||!bars.length)return;
  const match=/^(\d\d):(\d\d)$/.exec($('seekTime').value);
  if(!match||+match[1]>23||+match[2]>59)return say('მიუთითე HH:MM (New York)');
  let minute=+match[1]*60+ +match[2];
@@ -226,6 +230,7 @@ $('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 $('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market';$('limitField').hidden=$('kind').value!=='Stop-Limit';if(state)refresh()};
 function submit(side){
+  if(researchMode||$('workspace').inert)return;
   const kind=$('kind').value;
   const ticket=getTicket(side);if(ticket.error)return say(ticket.error);
   const order=ticket.order,{level,qty,risk,reward,fee,limit,slippage,symbol}=order;
@@ -265,7 +270,7 @@ $('exit').onclick=()=>{
 };
 function refresh(){
   const quote=revealed().at(-1);
-  if(quote&&sessionGuard(state,quote.c,quote.rows.at(-1)[0])){pause();say(state.guardLocked)}
+  if(!researchMode&&quote&&sessionGuard(state,quote.c,quote.rows.at(-1)[0])){pause();say(state.guardLocked)}
   state.replayMinute=bars[state.index]?.rows[state.minute]?.[0]??null;
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
@@ -346,7 +351,9 @@ function activeIndicatorSeries(){
  const signature=JSON.stringify([version,past.length,state.index,state.minute,config]);
  if(indicatorCache?.signature===signature)return indicatorCache.series;
  const known=[...past,...revealed()];
- const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);let max=1;for(const n of values)if(n>max)max=n;return {...item,values,max}});
+ const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);
+ if(item.kind==='EMA'&&item.period===20&&$('session').value==='RTH'&&+$('frame').value===5){let ema=dayEmaSeed;for(let i=0;i<past.length;i++)if(Number.isFinite(past[i].ema20))values[i]=past[i].ema20;for(let i=past.length;i<known.length;i++){const b=known[i],previousEma=ema;ema=ema===null?b.c:ema+(b.c-ema)*2/21;values[i]=ema;if(i<known.length-1&&!(b.rows?.length===5&&b.rows.every((r,j)=>r[0]===b.t+j))){ema=previousEma;}}}
+ let max=1;for(const n of values)if(n>max)max=n;return {...item,values,max}});
  indicatorCache={signature,series};return series;
 }
 let paintFrame;
@@ -563,6 +570,39 @@ window.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
-setupPremium();
+function filterValues(){
+ const num=(id,min,max)=>{const n=$(id).valueAsNumber;if(!Number.isFinite(n)||n<min||n>max)throw Error('შეამოწმე პარამეტრები');return n};
+ const f={gap:$('filterGap').value,minGap:num('filterMinGap',0,100000),first:$('filterFirst').value,direction:$('filterDirection').value,window:num('filterWindow',1,78),run:num('filterRun',0,78),strong:num('filterStrong',0,78),body:num('filterBody',0,100),minDirectional:num('filterCount',0,78),emaSide:$('filterEmaSide').value,emaRun:num('filterEmaRun',1,78),emaFrom:$('filterEmaFrom').value,extreme:$('filterExtreme').value,extremeWindow:num('filterExtremeWindow',1,78)};
+ if(![f.window,f.run,f.strong,f.minDirectional,f.emaRun,f.extremeWindow].every(Number.isInteger))throw Error('ბარების რაოდენობა მთელი რიცხვი უნდა იყოს');
+ if(f.direction!=='any'&&(f.run>f.window||f.strong>f.run||f.minDirectional>f.window))throw Error('ბარების რაოდენობა საძიებო მონაკვეთს აღემატება');
+ if(f.direction==='any')f.minDirectional=0;
+ return f;
+}
+function receiveDayFilter(data){
+ $('runFilter').disabled=false;
+ if(data.error){$('filterResult').textContent=data.error;return}
+ $('filterResult').textContent=data.matches.length+' / '+data.total+' RTH დღე';
+ if(!data.matches.length){$('filterResult').textContent+=' · არსებული არჩევანი უცვლელია';return;}
+ const select=$('date'),old=select.value;
+ filterActive=true;select.replaceChildren(...data.matches.map(d=>new Option(d,d)));
+ select.value=data.matches.includes(old)?old:data.matches[0];$('filterDays').textContent='Filter · '+data.matches.length;
+ blindDay=false;select.disabled=false;select.classList.remove('blind');
+ $('session').value='RTH';$('filterDialog').close();requestDay();
+}
+function setupResearch(){
+ $('filterDays').onclick=()=>{$('filterDialog').showModal()};
+ $('filterClose').onclick=()=>$('filterDialog').close();
+ $('runFilter').onclick=()=>{try{const filters=filterValues();pause();$('runFilter').disabled=true;$('filterResult').textContent='ძებნა…';worker.postMessage({screener:true,id:++filterRequest,filters})}catch(e){$('filterResult').textContent=e.message}};
+ $('clearFilter').onclick=()=>{filterRequest++;$('runFilter').disabled=false;const select=$('date'),old=select.value;filterActive=false;select.replaceChildren(...allReplayDates.map(d=>new Option(d,d)));select.value=allReplayDates.includes(old)?old:allReplayDates[0];$('filterDays').textContent='Day filters';$('filterResult').textContent='ყველა დღე';$('filterDialog').close();requestDay()};
+ $('researchMode').onchange=()=>{
+  if(!state||$('workspace').inert)return;
+  pause();researchMode=$('researchMode').value==='research';
+  document.documentElement.dataset.research=researchMode?'yes':'no';
+  if(researchMode){blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');}
+  openSession();
+ };
+}
+
+setupPremium();setupResearch();
 {const panel=localStorage.getItem('es-panel-hidden'),ticket=localStorage.getItem('es-ticket-hidden');$('log').hidden=panel==null?referenceChart:panel==='1';$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel';$('ticketPanel').hidden=ticket==null?referenceChart:ticket==='1';$('workspace').classList.toggle('ticket-closed',$('ticketPanel').hidden)}
 init().catch(()=>say('ანგარიში ვერ გაიხსნა'));
