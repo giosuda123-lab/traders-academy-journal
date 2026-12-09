@@ -81,7 +81,25 @@ worker.onmessage=({data})=>{
     openSession();
   }
 };
+function syncDateEntry(){
+ const manual=$('manualDate'),select=$('date');
+ const allowed=!filterActive&&!blindDay;
+ manual.hidden=!allowed;manual.disabled=!allowed;select.hidden=allowed;
+ if(allowed){manual.value=select.value;manual.min=allReplayDates[0]||'';manual.max=allReplayDates.at(-1)||'';manual.removeAttribute('aria-invalid');}
+}
+function applyManualDate(){
+ const manual=$('manualDate'),select=$('date');
+ if(filterActive||blindDay||manual.disabled)return;
+ const value=manual.value;
+ if(!allReplayDates.includes(value)||($('session').value==='RTH'&&!allRthDates.includes(value))){
+  manual.setAttribute('aria-invalid','true');say('ამ თარიღზე არჩეული სესიის მონაცემები არ არის');return;
+ }
+ manual.removeAttribute('aria-invalid');
+ if(value!==select.value){select.value=value;requestDay();}
+}
+
 function requestDay(){
+  syncDateEntry();
   pause();
   $('workspace').inert=true;
   worker.postMessage($('date').value);
@@ -130,6 +148,8 @@ function openSession(){
   refresh();
 }
 $('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
+$('manualDate').onchange=applyManualDate;
+$('manualDate').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();applyManualDate()}else if(e.key==='Escape'){e.stopPropagation();syncDateEntry()}};
 $('session').onchange=$('frame').onchange=openSession;
 let stepTimer=null;
 function pause(){
@@ -641,14 +661,14 @@ function setupResearch(){
  $('researchStatsClose').onclick=()=>$('researchStatsDialog').close();
  $('filterDays').onclick=()=>{syncFilterUI();$('filterDialog').showModal()};
  $('filterClose').onclick=()=>$('filterDialog').close();
- $('runFilter').onclick=()=>{try{const filters=filterValues();pause();$('runFilter').disabled=true;$('filterResult').textContent='ძებნა…';worker.postMessage({screener:true,id:++filterRequest,filters})}catch(e){$('filterResult').textContent=e.message}};
+ $('runFilter').onclick=()=>{if(!filterGroups.some(filterEnabled)){$('clearFilter').click();return;}try{const filters=filterValues();pause();$('runFilter').disabled=true;$('filterResult').textContent='ძებნა…';worker.postMessage({screener:true,id:++filterRequest,filters})}catch(e){$('filterResult').textContent=e.message}};
  $('clearFilter').onclick=()=>{for(const id of filterGroups)$('enable-'+id).checked=false;syncFilterUI();filterRequest++;$('runFilter').disabled=false;const select=$('date'),old=select.value;filterActive=false;select.replaceChildren(...allReplayDates.map(d=>new Option(d,d)));select.value=allReplayDates.includes(old)?old:allReplayDates[0];$('filterDays').textContent='Day filters';$('filterResult').textContent='ყველა დღე';$('filterDialog').close();requestDay()};
  $('researchMode').onchange=()=>{
   if(!state||$('workspace').inert)return;
   pause();statsRequest++;researchMode=$('researchMode').value==='research';
   document.documentElement.dataset.research=researchMode?'yes':'no';
   if(researchMode){blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');}
-  openSession();
+  syncDateEntry();openSession();
  };
 }
 
