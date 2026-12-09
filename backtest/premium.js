@@ -14,12 +14,19 @@ function getTicket(side){
  const sl=$('risk').valueAsNumber,tp=$('reward').valueAsNumber,v=valuePerPoint(symbol);
  const validMoney=Number.isFinite(fee)&&fee>=0&&Number.isInteger(slippage)&&slippage>=0;
  if(!validMoney||!Number.isFinite(entry)||entry<=0||!Number.isInteger(cap)||cap<1)return {error:'Check price, fees and contract limit'};
- if(position&&position.side!==side&&(kind==='Limit'||kind==='Market')&&riskMode==='qty'&&qty<=position.qty){
+ if(position&&position.side!==side&&(['Limit','Stop','Market'].includes(kind))&&riskMode==='qty'&&qty<=position.qty){
   if(!Number.isInteger(qty)||qty<1||qty>cap||state.guardLocked)return {error:'Invalid closing quantity or session locked'};
-  const order={symbol:position.symbol,kind,side,qty,level,fee,slippage,risk:null,reward:null,tp2Points:0,tp1Qty:0,autoBE:0,trailing:0,...(kind==='Limit'?{reduceOnly:true}:{})};
+  const order={symbol:position.symbol,kind,side,qty,level,fee,slippage,risk:null,reward:null,tp2Points:0,tp1Qty:0,autoBE:0,trailing:0,...(kind!=='Market'?{reduceOnly:true}:{})};
   return {order,closing:true,closePnL:signedPnl(position,entry,qty)};
  }
- if(position&&kind!=='Market')return {error:'Use an opposite Limit with quantity no greater than the open position'};
+ if(position&&kind==='Stop'&&side===position.side){
+  if(riskMode!=='qty'||!Number.isInteger(qty)||qty<1||position.qty+qty>cap||state.guardLocked)return {error:'Invalid add-on quantity, contract limit or session locked'};
+  const order={symbol:position.symbol,kind,side,qty,level,fee,slippage,risk:null,reward:null,tp2Points:0,tp1Qty:0,autoBE:0,trailing:0,addOnly:true};
+  const planned={...position,qty:position.qty+qty,entry:(position.entry*position.qty+entry*qty)/(position.qty+qty),fee:((position.fee||0)*position.qty+fee*qty)/(position.qty+qty)};
+  const loss=estimatedRisk(planned),gain=Number.isFinite(planned.target)?signedPnl(planned,planned.target):null;
+  return {order,loss,gain,rr:loss>0&&gain!==null?gain/loss:null,note:' · add to existing position; existing brackets'};
+ }
+ if(position&&kind!=='Market')return {error:'Use a Stop or opposite Limit; closing quantity cannot exceed the open position'};
  if(riskMode!=='qty'&&(state?.position||!$('useSL').checked||slUnit==='usd'))return {error:'Risk sizing requires a new position and SL in price, points or ticks'};
  const convert=(n,unit,isStop)=>unit==='price'?(n-entry)*side*(isStop?-1:1):unit==='ticks'?n*.25:unit==='usd'?n/(qty*v):n;
  const risk=$('useSL').checked?convert(sl,slUnit,true):null;
@@ -111,7 +118,7 @@ function renderTradeLabels(y,w,h){
    const controls=document.createElement('span');controls.className='trade-label-actions';el.append(controls);
    const add=(label,tip,action)=>{const b=document.createElement('button');b.textContent=label;b.title=tip;b.onclick=action;controls.append(b)};
    if(name==='entry'||name==='level'){
-     if(name==='entry'||!o?.reduceOnly){add('SL','Add / remove stop loss',()=>changeBracket('stop'));
+     if(name==='entry'||(!o?.reduceOnly&&!o?.addOnly)){add('SL','Add / remove stop loss',()=>changeBracket('stop'));
      add('TP','Add / remove take profit',()=>changeBracket('target'));}
      if(name==='entry'){add('BE','Move stop to net break-even',breakEven);add('½','Partial close using ticket quantity',()=>$('partial').click());}
      add('×',name==='entry'?'Close position':'Cancel pending order',()=>name==='entry'?$('exit').click():cancelPending());
@@ -126,7 +133,7 @@ function renderTradeLabels(y,w,h){
   el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(name)?'stop':['target','tp2','pendingTP'].includes(name)?'target':(name==='level'||name==='limit'?o:p||o)?.side===-1?'sell':'entry';
   const text=el.firstElementChild;
   if(name==='entry')text.textContent=referenceChart?p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last)):(p.side===1?'BUY ':'SELL ')+p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
-  else if(name==='level'||name==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(name==='limit'?'LIMIT':o.kind)+(o.reduceOnly?' · CLOSE':'')+(o.triggered?' ✓':'');
+  else if(name==='level'||name==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(name==='limit'?'LIMIT':o.kind)+(o.reduceOnly?' · CLOSE':o.addOnly?' · ADD':'')+(o.triggered?' ✓':'');
   else{
     const q=p?name==='target'&&Number.isFinite(p.tp2)?p.tp1Qty:name==='tp2'?p.qty-p.tp1Qty:p.qty:o.qty;
     const base=p||{...o,entry:o.kind==='Stop-Limit'?o.limit:o.level};
