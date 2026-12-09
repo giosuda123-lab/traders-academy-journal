@@ -114,6 +114,7 @@ function processMinute(state,[time,open,high,low]) {
     if(fill){
       const entry=fill.entry;
       state.position={...order,entry,start:time,stop:entry-order.side*order.risk,target:entry+order.side*order.reward};
+      state.orderHistory?.push({...order,status:'Filled',fill:entry,eventTime:time});
       state.order=null;
       enteredOnLimit=!fill.gap&&fill.limit;
       if(!fill.gap)open=entry;
