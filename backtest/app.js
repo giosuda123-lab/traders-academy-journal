@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=5');
+const worker=new Worker('engine.js?v=6');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -29,13 +29,14 @@ function setTheme(value){
   draw();
 }
 $('theme').onchange=()=>setTheme($('theme').value);
-$('ema').onchange=draw;
+$('ema').onchange=()=>{localStorage.setItem(userKey+':ema',$('ema').checked?'1':'0');draw()};
 setTheme(localStorage.getItem('es-theme')==='light'?'light':'dark');
 setupTools();
 async function init(){
   const user=await TA.getUser();
   if(!user){say('ჯერ შედი ანგარიშში');return}
   userKey='replay:'+user.id;
+  setupIndicators();
   TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
   const request=indexedDB.open('academy-es',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('files');
@@ -268,6 +269,41 @@ $('export').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 
+let indicators=[],indicatorCache=null;
+function setupIndicators(){
+ try{indicators=JSON.parse(localStorage.getItem(userKey+':indicators')||'[]')}catch{indicators=[]}
+ $('ema').checked=localStorage.getItem(userKey+':ema')==='1';
+ const root=$('indicatorList');
+ function save(){localStorage.setItem(userKey+':indicators',JSON.stringify(indicators));indicatorCache=null;draw()}
+ function render(){
+  root.replaceChildren();
+  for(const item of indicators){
+   const row=document.createElement('div');row.className='indicator-row';
+   const label=document.createElement('span');label.textContent=item.kind;
+   const period=document.createElement('input');period.type='number';period.min=1;period.max=500;period.value=item.period;period.title='Period';period.disabled=['VWAP','Volume'].includes(item.kind);
+   period.onchange=()=>{item.period=Math.max(1,Math.min(500,Math.floor(+period.value||20)));period.value=item.period;save()};
+   const color=document.createElement('input');color.type='color';color.value=item.color;color.title='Color';color.oninput=()=>{item.color=color.value;save()};
+   const visibility=document.createElement('button');visibility.textContent=item.visible?'Hide':'Show';visibility.onclick=()=>{item.visible=!item.visible;save();render()};
+   const remove=document.createElement('button');remove.textContent='×';remove.title='Remove indicator';remove.onclick=()=>{indicators=indicators.filter(i=>i!==item);save();render()};
+   row.append(label,period,color,visibility,remove);root.append(row);
+  }
+ }
+ const search=$('indicatorSearch'),choices=$('indicatorChoices');
+ function filter(){choices.replaceChildren();for(const k of ['EMA','SMA','VWAP','ATR','Volume'].filter(x=>x.toLowerCase().includes(search.value.toLowerCase()))){
+  const btn=document.createElement('button');btn.textContent=k;btn.onclick=()=>{if(indicators.length>=12)return say('Maximum 12 indicators');indicators.push({kind:k,period:k==='ATR'?14:20,color:['#e7aa41','#4285f4','#a776e8','#26a69a'][indicators.length%4],visible:true});save();render()};choices.append(btn)
+ }}
+ search.oninput=filter;filter();render();
+ $('indicators').onclick=()=>$('indicatorDialog').showModal();
+ $('indicatorClose').onclick=()=>$('indicatorDialog').close();
+}
+function activeIndicatorSeries(){
+ const config=[$('ema').checked?{kind:'EMA',period:20,color:'#e7aa41',visible:true}:null,...indicators].filter(x=>x?.visible);
+ const signature=JSON.stringify([version,past.length,state.index,state.minute,config]);
+ if(indicatorCache?.signature===signature)return indicatorCache.series;
+ const known=[...past,...revealed()];
+ const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);let max=1;for(const n of values)if(n>max)max=n;return {...item,values,max}});
+ indicatorCache={signature,series};return series;
+}
 let paintFrame;
 function queueDraw(){
   if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()});
@@ -322,13 +358,7 @@ function draw(){
     ctx.fillText(n.toFixed(2),w-61,y(n)+4);
   }
   let hover=visible.at(-1);
-  if($('ema').checked){
-    let ema;
-    for(const b of [...past.slice(Math.max(0,past.length+start-120),past.length+Math.min(0,start)),...revealed().slice(Math.max(0,start-120),Math.max(0,start)),...visible]){
-      ema=ema===undefined?b.c:ema+(b.c-ema)*2/21;
-      b.ema=ema;
-    }
-  }
+  const series=activeIndicatorSeries();
   visible.forEach((b,i)=>{
     const x=xAt(start+i);
     const date=b.date||$('date').value;
@@ -337,8 +367,11 @@ function draw(){
       ctx.fillStyle='#d7b97e';
       ctx.fillText(date.slice(5),x,40);
     }
-    if($('ema').checked && b.ema!==undefined && i && visible[i-1].ema!==undefined)
-      line(x-dx,y(visible[i-1].ema),x,y(b.ema),'#e7aa41');
+    for(const s of series){
+      if(s.kind==='Volume'||s.kind==='ATR')continue;
+      const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1];
+      if(i&&n!=null&&prev!=null)line(x-dx,y(prev),x,y(n),s.color);
+    }
     if(cursor&&Math.abs(cursor.x-x)<dx/2)hover=b;
     const color=b.c>=b.o?'#36bda0':'#eb6572';
     line(x,y(b.h),x,y(b.l),color);
@@ -349,6 +382,17 @@ function draw(){
       ctx.fillText(time(b.t,date),Math.max(0,x-14),h-7);
     }
   });
+  for(const s of series.filter(i=>['Volume','ATR'].includes(i.kind))){
+    const paneHeight=48,baseline=h-23-series.filter(i=>['Volume','ATR'].includes(i.kind)).indexOf(s)*55;
+    let max=1;for(let i=0;i<visible.length;i++)max=Math.max(max,s.values[start+i+past.length]||0);
+    ctx.fillStyle=colors.getPropertyValue('--bg');ctx.globalAlpha=.88;ctx.fillRect(0,baseline-paneHeight-8,w-65,paneHeight+8);ctx.globalAlpha=1;
+    visible.forEach((b,i)=>{
+      const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1],x=xAt(start+i);if(n==null)return;
+      if(s.kind==='Volume'){ctx.fillStyle=s.color;ctx.fillRect(x-dx*.32,baseline-n/max*paneHeight,dx*.64,n/max*paneHeight)}
+      else if(i&&prev!=null)line(x-dx,baseline-prev/max*paneHeight,x,baseline-n/max*paneHeight,s.color);
+    });
+    ctx.fillStyle=s.color;ctx.fillText(s.kind+(s.kind==='ATR'?' '+s.period:'')+' · '+(s.values[end+past.length]??0).toFixed(2),5,baseline-paneHeight+4);
+  }
   $('quote').textContent=localStamp(hover.t,hover.date)+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
   function mark(label,n,color){
     line(0,y(n),w,y(n),color);
