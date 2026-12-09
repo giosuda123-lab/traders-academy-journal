@@ -535,7 +535,7 @@ function draw(){
   renderTradeLabels(y,w,h);
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
   markers(ctx,xAt,y,w,h);
-  renderTools(ctx,xAt,y,w,h);ctx.restore();
+  renderTools(ctx,xAt,y,w,h);ctx.restore();syncShapeActions();
   if(cursor&&!drag?.handle){
     ctx.setLineDash([4,4]);
     if(cursor.x>=plotLeft()&&cursor.x<plotRight(w)){
