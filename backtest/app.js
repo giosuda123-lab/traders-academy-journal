@@ -24,10 +24,12 @@ let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,dr
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
 let referenceChart=localStorage.getItem('es-chart-style')!=='classic';
-const plotLeft=()=>referenceChart?68:0;
-const plotRight=w=>referenceChart?w-10:w-65;
+const plotLeft=()=>referenceChart?(mobileWorkspace()?53:68):0;
+const plotRight=w=>referenceChart?w-10:w-(mobileWorkspace()?54:65);
 function applyChartStyle(){document.documentElement.dataset.chartStyle=referenceChart?'reference':'classic';$('chartStyle').value=referenceChart?'reference':'classic';$('chart').style.background=referenceChart?'#fff':'';}
-function initialOffset(){return referenceChart?-Math.round(count*.34):0;}
+function mobileWorkspace(){return matchMedia('(max-width: 900px) and (pointer: coarse), (max-width: 760px), (max-width: 1100px) and (max-height: 600px) and (pointer: coarse)').matches;}
+function defaultChartCount(){return mobileWorkspace()?Math.max(16,Math.min(45,Math.round((canvas.clientWidth||390)/12))):80;}
+function initialOffset(){return referenceChart?-Math.round(count*(mobileWorkspace()?.22:.34)):0;}
 $('chartStyle').onchange=()=>{referenceChart=$('chartStyle').value==='reference';localStorage.setItem('es-chart-style',referenceChart?'reference':'classic');applyChartStyle();$('fit').click()};
 applyChartStyle();
 const time=(m,date)=>localStamp(m,date).slice(-5);
@@ -140,7 +142,7 @@ function openSession(){
   before=date;
   loadEarlier();
   resetTools();
-  if(researchMode){count=Math.max(12,bars.length+4);offset=-2;}else{count=80;offset=initialOffset();}
+  if(researchMode){count=Math.max(12,bars.length+4);offset=-2;}else{count=defaultChartCount();offset=initialOffset();}
   vertical=0;zoomY=1;manualRange=null;autoScale=true;$('autoScale').setAttribute('aria-pressed','true');
   $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
@@ -216,7 +218,7 @@ $('reset').onclick=()=>{
     resetTools();offset=initialOffset();vertical=0;zoomY=1;cursor=drag=null;tab='open';loadLimits();refresh();
   }
 };
-$('fit').onclick=()=>{count=researchMode?Math.max(12,bars.length+4):80;offset=researchMode?-2:initialOffset();vertical=0;zoomY=1;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
+$('fit').onclick=()=>{count=researchMode?Math.max(12,bars.length+4):defaultChartCount();offset=researchMode?-2:initialOffset();vertical=0;zoomY=1;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
 $('autoScale').onclick=()=>{autoScale=!autoScale;manualRange=null;vertical=0;zoomY=1;$('autoScale').setAttribute('aria-pressed',String(autoScale));draw()};
 $('capital').onchange=()=>{
  if(!state)return;
@@ -674,4 +676,5 @@ function setupResearch(){
 
 setupPremium();setupResearch();setupChartStudies();
 {const panel=localStorage.getItem('es-panel-hidden'),ticket=localStorage.getItem('es-ticket-hidden');$('log').hidden=panel==null?referenceChart:panel==='1';$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel';$('ticketPanel').hidden=ticket==null?referenceChart:ticket==='1';$('workspace').classList.toggle('ticket-closed',$('ticketPanel').hidden)}
+setupMobileWorkspace();
 init().catch(()=>say('ანგარიში ვერ გაიხსნა'));
