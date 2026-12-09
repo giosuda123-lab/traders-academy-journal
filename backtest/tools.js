@@ -59,7 +59,7 @@ function cancelTool(){
   draw();
 }
 function chartPoint(e){
-  return [scale.indexAt(e.offsetX),scale.price(e.offsetY)];
+  return [scale.stampAt(scale.indexAt(e.offsetX)),scale.price(e.offsetY)];
 }
 function saveShape(shape){
   state.shapes.push(shape);
@@ -73,7 +73,7 @@ function startTool(e){
   e.preventDefault();
   pause();
   const point=chartPoint(e);
-  const item={type:tool,width:+$('width').value,dash:$('dash').value,font:+$('fontSize').value,color:$('ink').value,points:[point,point]};
+  const item={coordinate:'time',type:tool,width:+$('width').value,dash:$('dash').value,font:+$('fontSize').value,color:$('ink').value,points:[point,point]};
   if(tool==='text'){
     anchor=item;
     const input=$('note');
@@ -115,7 +115,10 @@ function renderTools(ctx,xAt,y,w,h){
   ctx.font='13px system-ui';
   ctx.lineWidth=1.7;
   for(const item of draft?[...state.shapes,draft]:state.shapes){
-    const [[i,a],[j,b]]=item.points;
+    if(item.legacyFrame&&item.legacyFrame!==+$('frame').value)continue;
+    const points=item.coordinate==='time'?item.points.map(([stamp,p])=>[scale.indexForStamp(stamp),p]):item.points;
+    if(points.some(([index])=>index===null))continue;
+    const [[i,a],[j,b]]=points;
     const x=xAt(i),z=xAt(j),u=y(a),v=y(b);
     ctx.font=(item.font||13)+'px system-ui';
     ctx.lineWidth=item.width||1.7;
@@ -135,7 +138,7 @@ function renderTools(ctx,xAt,y,w,h){
       ctx.fillRect(x,u,z-x,v-u);
     }else if(item.type==='pen'){
       ctx.beginPath();
-      for(const [index,price] of item.points)ctx.lineTo(xAt(index),y(price));
+      for(const [index,price] of points)ctx.lineTo(xAt(index),y(price));
       ctx.stroke();
     }else if(item.type==='fib'){
       for(const f of [0,.236,.382,.5,.618,.786,1]){
@@ -157,7 +160,7 @@ function renderTools(ctx,xAt,y,w,h){
       }
     }else{
       segment(x,u,z,v);
-      if(item.type==='measure')ctx.fillText((b-a).toFixed(2)+' pts · '+Math.abs(j-i)+' bars',x,u-6);
+      if(item.type==='measure')ctx.fillText((b-a).toFixed(2)+' pts · '+Math.round(Math.abs(j-i))+' bars',x,u-6);
       if(item.type==='arrow'){
         const angle=Math.atan2(v-u,z-x);
         for(const delta of [-.45,.45])segment(z,v,z-11*Math.cos(angle+delta),v-11*Math.sin(angle+delta));
