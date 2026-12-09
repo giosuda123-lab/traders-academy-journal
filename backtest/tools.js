@@ -5,7 +5,7 @@ function rememberShapes(){undoHistory.push(cloneShapes());if(undoHistory.length>
 function selectedItem(){return state?.shapes[selectedShape]}
 function clearSelection(){selectedShape=null;shapeDrag=null;}
 function isRiskShape(item){return item?.type==='long'||item?.type==='short'}
-function riskShapePoints(item){const [entry,stop,target]=item.points;return [entry.slice(),stop.slice(),target?target.slice():[stop[0],entry[1]+3*(entry[1]-stop[1])]];}
+function riskShapePoints(item){const [entry,stop,target]=item.points,right=Math.max(entry[0]+1,stop[0]);return [entry.slice(),[right,stop[1]],[right,target?target[1]:entry[1]+3*(entry[1]-stop[1])]];}
 function resizeRiskShape(item,original,handle,delta,point){
  const next=original.map(p=>p.slice()),side=item.type==='long'?1:-1;
  if(handle==='rr-stop')next[1][1]=point[1];
