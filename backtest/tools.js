@@ -110,7 +110,7 @@ function cancelTool(){
   draw();
 }
 function chartPoint(e){
-  return [scale.stampAt(scale.indexAt(e.offsetX)),scale.price(e.offsetY)];
+  return [Math.max(scale.firstStamp,scale.stampAt(scale.indexAt(e.offsetX))),scale.price(e.offsetY)];
 }
 function saveShape(shape){
   rememberShapes();state.shapes.push(shape);
