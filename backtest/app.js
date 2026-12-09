@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=17');
+const worker=new Worker('engine.js?v=18');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -46,7 +46,7 @@ async function init(){
   const user=await TA.getUser();
   if(!user){say('ჯერ შედი ანგარიშში');return}
   userKey='replay:'+user.id;
-  setupIndicators();
+  setupIndicators();loadChartStudies();
   TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
   db=await historyDB();
   await openSharedHistory();
@@ -76,7 +76,7 @@ worker.onmessage=({data})=>{
     historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
     requestDay();
   }else if(data.date===$('date').value){
-    rows=data.rows;dayEmaSeed=data.emaSeed??null;
+    rows=data.rows;dayEmaSeed=data.emaSeed??null;studyMeta=data.chartContext??null;studyCache=barInfoCache=null;
     $('workspace').hidden=false;
     openSession();
   }
@@ -416,7 +416,7 @@ function draw(){
     const p=state.position,entry=y(p.entry);
     for(const [level,color] of [[p.stop,'#e8a63a'],[p.target,'#26a69a']])if(Number.isFinite(level)){ctx.fillStyle=color;ctx.globalAlpha=.14;ctx.fillRect(plotLeft(),Math.min(entry,y(level)),plotRight(w)-plotLeft(),Math.abs(entry-y(level)));ctx.globalAlpha=1;}
   }
-  let hover=visible.at(-1);
+  let hover=visible.at(-1),hoverIndex=start+visible.length-1+past.length;
   const series=activeIndicatorSeries();
   visible.forEach((b,i)=>{
     const x=xAt(start+i);
@@ -429,7 +429,7 @@ function draw(){
       const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1];
       if(i&&n!=null&&prev!=null)line(x-dx,y(prev),x,y(n),s.color);
     }
-    if(cursor&&Math.abs(cursor.x-x)<dx/2)hover=b;
+    if(cursor&&Math.abs(cursor.x-x)<dx/2){hover=b;hoverIndex=start+i+past.length;}
     const bull=b.c>=b.o,color=referenceChart?'#171717':bull?'#36bda0':'#eb6572';
     line(x,y(b.h),x,y(b.l),color);
     const bw=Math.max(1,dx*.66),by=y(Math.max(b.o,b.c)),bh=Math.max(1,Math.abs(y(b.c)-y(b.o)));
@@ -488,6 +488,9 @@ function draw(){
     while(lo<hi){const mid=Math.ceil((lo+hi)/2),b=known[mid];if(barStamp(b.date||date,b.t)<=stamp)lo=mid;else hi=mid-1}
     return lo-past.length;
   };
+  const sessionStudy=currentSessionStudy();
+  drawStudyLevels(ctx,xAt,y,w,h,sessionStudy);
+  renderChartStudies(sessionStudy,hover,known,hoverIndex);
   renderTradeLabels(y,w,h);
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
   markers(ctx,xAt,y,w,h);
@@ -629,6 +632,6 @@ function setupResearch(){
  };
 }
 
-setupPremium();setupResearch();
+setupPremium();setupResearch();setupChartStudies();
 {const panel=localStorage.getItem('es-panel-hidden'),ticket=localStorage.getItem('es-ticket-hidden');$('log').hidden=panel==null?referenceChart:panel==='1';$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel';$('ticketPanel').hidden=ticket==null?referenceChart:ticket==='1';$('workspace').classList.toggle('ticket-closed',$('ticketPanel').hidden)}
 init().catch(()=>say('ანგარიში ვერ გაიხსნა'));
