@@ -10,7 +10,7 @@ function setupTools(){
   const names={pan:'✥ გაწევა',line:'╱ ხაზი',horizontal:'─ დონე',vertical:'│ დრო',ray:'↗ Ray',channel:'∥ Channel',measured:'↗ ABC',label:'◇ Price',dateRange:'↔ Date Range',arrow:'↗ ისარი',box:'□ ზონა',pen:'✎ ფანქარი',text:'T ტექსტი',measure:'↕ საზომი',fib:'≡ Fibonacci',long:'↑ Long',short:'↓ Short'};
   for(const [id,name] of Object.entries(names)){
     const button=document.createElement('button');
-    button.textContent=name;
+    button.textContent=name.split(' ')[0];button.title=name.slice(name.indexOf(' ')+1);button.setAttribute('aria-label',button.title);
     button.dataset.mode=id;
     button.onclick=()=>{cancelTool();chooseTool(id)};
     $('tools').append(button);
@@ -24,7 +24,7 @@ function setupTools(){
   $('dismiss').onclick=()=>{cancelTool();chooseTool('pan')};
   for(const undo of [true,false]){
     const button=document.createElement('button');
-    button.textContent=undo?'↶ გაუქმება':'↷ გამეორება';
+    button.textContent=undo?'↶':'↷';button.title=undo?'გაუქმება':'გამეორება';button.setAttribute('aria-label',button.title);
     button.onclick=()=>{
       if(!state)return;
       const from=undo?undoHistory:redoShapes,to=undo?redoShapes:undoHistory;
@@ -94,7 +94,7 @@ function chooseTool(id){
   clearSelection();tool=id;
   $('deleteShape').hidden=$('lockShape').hidden=$('editText').hidden=true;
   $('inspector').hidden=id==='pan';
-  $('activeTool').textContent=document.querySelector('[data-mode="'+id+'"]').textContent;
+  $('activeTool').textContent=document.querySelector('[data-mode="'+id+'"]').title;
   $('fontSize').hidden=id!=='text';
   $('dash').hidden=$('width').hidden=id==='text';
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===id));
