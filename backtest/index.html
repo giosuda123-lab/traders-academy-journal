@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ka">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ES Replay · Traders Academy</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eef0f4;background:#101318;font:14px system-ui;font-variant-numeric:tabular-nums}
+header,nav,section,footer{display:flex;align-items:center;gap:8px;padding:10px 14px;flex-wrap:wrap;border-bottom:1px solid #303640}
+a,strong{color:#efd08b;text-decoration:none}header strong{margin-right:auto;letter-spacing:1px}
+button,input,select,label[for]{background:#202631;border:1px solid #383f4d;color:inherit;font:inherit;padding:8px;border-radius:6px;min-height:36px;cursor:pointer}
+button:hover,label[for]:hover{border-color:#d8ac59}button:disabled{opacity:.45;cursor:default}
+.gold{background:#e9c37b;color:#191715;font-weight:700}#buy{background:#116453}#sell{background:#91394a}
+main{display:grid;grid-template-columns:minmax(0,1fr) 274px}article{min-width:0;position:relative}
+canvas{width:100%;height:max(420px,calc(100dvh - 176px));display:block;touch-action:none;cursor:crosshair}
+aside{border-left:1px solid #303640;background:#171c24;padding:15px;display:grid;gap:12px;align-content:start}
+aside label{display:flex;align-items:center;justify-content:space-between;color:#bdc5cd}aside input,aside select{width:114px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}p{margin:0;line-height:1.6}small,details,#message{color:#adb7c4}footer{justify-content:space-between}details{padding:12px;line-height:1.8}
+#log{max-height:200px;overflow:auto;padding:0 14px}#quote{position:absolute;left:12px;top:8px;pointer-events:none;font:12px monospace;background:#101318cc}
+@media(max-width:760px){main{display:block}canvas{height:53dvh;min-height:310px}aside{grid-template-columns:1fr 1fr;padding:8px;gap:7px}aside label{display:grid}aside input,aside select{width:100%}aside p,.pair,aside small{grid-column:1/-1}nav{gap:4px;padding:6px}button,select{font-size:13px}}
+</style>
+<header><a href="/swing/">← სავარჯიშოები</a><strong>ES / REPLAY</strong><span id="message">ავტორიზაცია…</span><label for="file">CSV-ის არჩევა</label><input type="file" id="file" accept=".csv" hidden disabled></header>
+<div id="workspace" hidden>
+<nav>
+<select id="date" aria-label="თარიღი"></select>
+<select id="session" aria-label="სესია"><option>RTH</option><option>ETH</option></select>
+<select id="frame" aria-label="ინტერვალი"><option value="1">1 წთ</option><option selected value="5">5 წთ</option><option value="10">10 წთ</option><option value="15">15 წთ</option><option value="30">30 წთ</option></select>
+<button id="play" class="gold">▶ დაწყება</button><button id="step">შემდეგი →</button>
+<select id="speed" aria-label="სიჩქარე"><option value="1000">1×</option><option value="500">2×</option><option value="200">5×</option><option value="100">10×</option></select>
+<button id="fit">მორგება</button><button id="reset">თავიდან</button><button id="full">⛶ სრული ეკრანი</button>
+</nav>
+<main><article><canvas id="chart"></canvas><span id="quote"></span></article>
+<aside>
+<strong>ES · სიმულაცია</strong><span id="clock"></span>
+<label>ორდერი<select id="kind"><option>Limit</option><option>Stop</option><option>Market</option></select></label>
+<label>ფასი<input id="level" type="number" step=".25"></label>
+<label>კონტრაქტები<input id="qty" type="number" value="1" min="1"></label>
+<label>SL · პუნქტი<input id="risk" type="number" value="4" step=".25"></label>
+<label>TP · პუნქტი<input id="reward" type="number" value="8" step=".25"></label>
+<label>ხარჯი $ / კონტრ.<input id="fee" type="number" min="0" step=".01" value="0"></label>
+<div class="pair"><button id="buy">Buy</button><button id="sell">Sell</button></div>
+<p id="position"></p><button id="exit">გაუქმება</button>
+<small>ფასი აირჩიე ჩარტზე. ორდერის, SL და TP ხაზები გადაადგილე მაუსით ან შეხებით.</small>
+</aside></main>
+<footer><span id="stats"></span><button id="export">გარიგებები ↓ CSV</button></footer><div id="log"></div>
+</div>
+<details open><summary>როგორ მუშაობს გადათამაშება</summary>
+აირჩიე ES-ის 1-წუთიანი CSV სვეტებით datetime_et,open,high,low,close,volume. ფაილი და შედეგები ინახება ამ ბრაუზერში. დრო ნიუ-იორკისაა. RTH 09:30–16:00, ETH წინა დღის 18:00–17:00. გამოიყენება ფაილში არსებული წუთები, არდადეგების ცალკე კალენდრის გარეშე. სხვა სესია, დღე და ინტერვალი ცალკე სავარჯიშოა.<br>
+პირველი სანთელი უკვე გახსნილია. ორდერი მოქმედებს შემდეგი წუთიდან. Market სრულდება გახსნის ფასით. Stop და Limit გეპისას სრულდება გახსნის ფასით. ერთი წუთის ფარგლებში შეხებისას ჯერ SL მოწმდება, შესვლის წუთის ჩათვლით. წუთის შიგნით გააქტიურებული Limit-ისთვის TP შემდეგი წუთიდან მოწმდება. ბოლო ხელმისაწვდომ წუთზე პოზიცია იხურება. ES-ის 1 პუნქტი = $50. ხარჯი ორივე მხარის ჯამია. სლიპეჯი ცალკე არ ითვლება. ბორბალი ცვლის მასშტაბს, გაწევა აჩვენებს ისტორიას.
+</details>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/site.js"></script>
+<script src="engine.js"></script><script src="app.js"></script>
+</html>
