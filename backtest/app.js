@@ -167,7 +167,7 @@ $('reset').onclick=()=>{
   if(confirm('დაიწყოს ახალი სავარჯიშო? არსებული ცდა შეინახება არქივში.')){
     try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
     state={index:0,minute:0,shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
-    resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';loadLimits();refresh();
+    resetTools();offset=initialOffset();vertical=0;zoomY=1;cursor=drag=null;tab='open';loadLimits();refresh();
   }
 };
 $('fit').onclick=()=>{count=80;offset=initialOffset();vertical=0;zoomY=1;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
@@ -188,9 +188,9 @@ $('seek').onclick=()=>{
  pause();
  try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
  state={...replayCursor(bars,minute),shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
- loadLimits();resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
+ loadLimits();resetTools();offset=initialOffset();vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
 };
-$('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';};
+$('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';localStorage.setItem('es-panel-hidden',hidden?'1':'0');};
 $('chart').oncontextmenu=e=>{
  e.preventDefault();if(!scale||!state||finished())return;
  const menu=$('chartMenu'),price=scale.price(e.offsetY),last=revealed().at(-1).c;
@@ -199,7 +199,7 @@ $('chart').oncontextmenu=e=>{
  menu.style.left=Math.max(0,Math.min(e.offsetX,canvas.clientWidth-180))+'px';menu.style.top=Math.max(0,Math.min(e.offsetY,canvas.clientHeight-135))+'px';menu.hidden=false;
 };
 $('contextClose').onclick=()=>$('chartMenu').hidden=true;
-$('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').hidden=hidden;$('workspace').classList.toggle('ticket-closed',hidden);};
+$('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').hidden=hidden;$('workspace').classList.toggle('ticket-closed',hidden);localStorage.setItem('es-ticket-hidden',hidden?'1':'0');};
 
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 $('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market';$('limitField').hidden=$('kind').value!=='Stop-Limit';if(state)refresh()};
@@ -333,7 +333,7 @@ function queueDraw(){
 }
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio;
-  if(!w||!state)return;
+  if(w<=100||h<=80||!state)return;
   if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
     canvas.width=Math.round(w*d);
     canvas.height=Math.round(h*d);
@@ -360,7 +360,8 @@ function draw(){
   const unit=(h-54)/(high-low+2*pad)*zoomY;
   const top=(high+low)/2+(h-54)/2/unit+vertical/unit;
   const dx=(plotRight(w)-plotLeft())/count;
-  scale=(drag?.handle&&drag.scale)||{y:n=>30+(top-n)*unit,price:y=>tick(top-(y-30)/unit),dx,levels};
+  const frozen=(drag?.handle&&drag.scale)||labelDrag?.scale;
+  scale=frozen?{...frozen,levels}:{y:n=>30+(top-n)*unit,price:y=>tick(top-(y-30)/unit),dx,levels};
   const {y,price}=scale;
   function line(x1,y1,x2,y2,color){
     ctx.strokeStyle=color;
@@ -416,7 +417,7 @@ function draw(){
   for(const s of series.filter(i=>['Volume','ATR'].includes(i.kind))){
     const paneHeight=48,baseline=h-23-series.filter(i=>['Volume','ATR'].includes(i.kind)).indexOf(s)*55;
     let max=1;for(let i=0;i<visible.length;i++)max=Math.max(max,s.values[start+i+past.length]||0);
-    ctx.fillStyle=colors.getPropertyValue('--bg');ctx.globalAlpha=.88;ctx.fillRect(0,baseline-paneHeight-8,w-65,paneHeight+8);ctx.globalAlpha=1;
+    ctx.fillStyle=referenceChart?'#fff':colors.getPropertyValue('--bg');ctx.globalAlpha=.88;ctx.fillRect(0,baseline-paneHeight-8,w-65,paneHeight+8);ctx.globalAlpha=1;
     visible.forEach((b,i)=>{
       const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1],x=xAt(start+i);if(n==null)return;
       if(s.kind==='Volume'){ctx.fillStyle=s.color;ctx.fillRect(x-dx*.32,baseline-n/max*paneHeight,dx*.64,n/max*paneHeight)}
@@ -533,5 +534,5 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
 setupPremium();
-if(referenceChart){$('log').hidden=true;$('collapse').textContent='▴ Panel';$('ticketPanel').hidden=true;$('workspace').classList.add('ticket-closed')}
+{const panel=localStorage.getItem('es-panel-hidden'),ticket=localStorage.getItem('es-ticket-hidden');$('log').hidden=panel==null?referenceChart:panel==='1';$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel';$('ticketPanel').hidden=ticket==null?referenceChart:ticket==='1';$('workspace').classList.toggle('ticket-closed',$('ticketPanel').hidden)}
 init().catch(()=>say('ანგარიში ვერ გაიხსნა'));
