@@ -34,7 +34,7 @@ function setupMobileWorkspace(){
  $('collapse').onclick=()=>{if(!mobile)return oldCollapse();$('log').hidden=!$('log').hidden;root.classList.toggle('mobile-log-open',!$('log').hidden);$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel'};
  $('mobileTicketClose').onclick=closeTicket;$('mobileBackdrop').onclick=()=>{closeTicket();$('log').hidden=true;root.classList.remove('mobile-log-open');$('collapse').textContent='▴ Panel'};
  $('mobileSettings').onclick=()=>menu.showModal();$('mobileMenuClose').onclick=closeMenu;
- $('mobileDraw').onclick=()=>{const grid=$('mobileDrawGrid');grid.replaceChildren();for(const original of $('tools').querySelectorAll('button')){const b=document.createElement('button');b.type='button';const icon=document.createElement('strong'),label=document.createElement('span');icon.textContent=original.textContent;label.textContent=original.title;b.append(icon,label);b.classList.toggle('active',original.getAttribute('aria-pressed')==='true');b.onclick=()=>{drawings.close();original.click()};grid.append(b)}drawings.showModal()};
+ $('mobileDraw').onclick=()=>{const grid=$('mobileDrawGrid');grid.replaceChildren();for(const original of $('tools').querySelectorAll('button')){const b=document.createElement('button');b.type='button';const icon=document.createElement('strong'),label=document.createElement('span');icon.textContent=original.textContent;label.textContent=original.title;b.append(icon,label);b.classList.toggle('active',original.getAttribute('aria-pressed')==='true');b.onclick=()=>{drawings.close();crosshair=false;$('mobileCrosshair').setAttribute('aria-pressed','false');cursor=null;original.click()};grid.append(b)}drawings.showModal()};
  $('mobileDrawClose').onclick=()=>drawings.close();
  $('mobileCrosshair').onclick=()=>{crosshair=!crosshair;$('mobileCrosshair').setAttribute('aria-pressed',String(crosshair));if(crosshair){cancelTool();chooseTool('pan')}else{cursor=null;$('chartMenu').hidden=true;draw()}};
  $('mobileTrade').onclick=()=>$('ticket').click();$('mobileOrders').onclick=()=>$('collapse').click();
@@ -72,7 +72,7 @@ function setupMobileWorkspace(){
   }
   if(touches.size>1)return;
   held=false;first={...xy(e),id:e.pointerId};
-  if(crosshair&&tool==='pan'&&e.offsetX>=plotLeft()&&e.offsetX<plotRight(canvas.clientWidth)){
+  if(crosshair&&tool==='pan'&&!hitShape(e)&&e.offsetX>=plotLeft()&&e.offsetX<plotRight(canvas.clientWidth)){
    pause();$('chartMenu').hidden=true;inspecting=true;canvas.setPointerCapture(e.pointerId);cursor=xy(e);queueDraw();return;
   }
   original.down(e);
