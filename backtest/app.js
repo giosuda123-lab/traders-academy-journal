@@ -27,7 +27,7 @@ let referenceChart=localStorage.getItem('es-chart-style')!=='classic';
 const plotLeft=()=>referenceChart?(mobileWorkspace()?53:68):0;
 const plotRight=w=>referenceChart?w-10:w-(mobileWorkspace()?54:65);
 function applyChartStyle(){document.documentElement.dataset.chartStyle=referenceChart?'reference':'classic';$('chartStyle').value=referenceChart?'reference':'classic';$('chart').style.background=referenceChart?'#fff':'';}
-function mobileWorkspace(){return matchMedia('(max-width: 900px) and (pointer: coarse), (max-width: 760px)').matches;}
+function mobileWorkspace(){return matchMedia('(max-width: 900px) and (pointer: coarse), (max-width: 760px), (max-width: 1100px) and (max-height: 600px) and (pointer: coarse)').matches;}
 function defaultChartCount(){return mobileWorkspace()?Math.max(16,Math.min(45,Math.round((canvas.clientWidth||390)/12))):80;}
 function initialOffset(){return referenceChart?-Math.round(count*(mobileWorkspace()?.22:.34)):0;}
 $('chartStyle').onchange=()=>{referenceChart=$('chartStyle').value==='reference';localStorage.setItem('es-chart-style',referenceChart?'reference':'classic');applyChartStyle();$('fit').click()};
