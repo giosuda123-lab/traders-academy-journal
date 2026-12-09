@@ -161,8 +161,11 @@ function processMinute(state,[time,open,high,low,close]){
  if(!intraminute){excursion(p,high);excursion(p,low)}else p.excursionApprox=true;
  if(Number.isFinite(close)){excursion(p,close);updateProtection(p,close)}
 }
+function weekMonday(date){const t=Date.parse(date),d=new Date(t).getUTCDay();return new Date(t-((d+6)%7)*86400000).toISOString().slice(0,10)}
+function priceRange(items,high=1,low=2){if(!items.length)return null;let hi=-Infinity,lo=Infinity;for(const x of items){hi=Math.max(hi,x[high]);lo=Math.min(lo,x[low])}return {high:hi,low:lo,range:hi-lo}}
+function chartDayContext(d){return d?{priorRanges:d.priorRanges,prevHigh:d.prevHigh,prevLow:d.prevLow,prevClose:d.prevClose,week:d.week}:null}
 function buildDayIndex(days){
- const out={};let prev=null,ema=null,warm=0;const priorRanges=[];
+ const out={};let prev=null,ema=null,warm=0;const priorRanges=[],weeks=new Map();
  for(const date of Object.keys(days).sort()){
   const rows=days[date].filter(r=>r[0]>=570&&r[0]<960);
   if(!rows.length)continue;
@@ -174,9 +177,10 @@ function buildDayIndex(days){
   const full=bars.length===78&&bars.every((b,i)=>b.complete&&b.t===570+i*5);
   const open=bars[0]?.t===570&&rows[0][0]===570?bars[0].o:null;
   const gap=prev&&prev.full&&open!==null?open-prev.close:null;
-  out[date]={date,bars,seed,ready,full,open,gap,priorRanges:priorRanges.slice(),prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null};
+  const week=weekMonday(date),previousWeek=new Date(Date.parse(week)-7*86400000).toISOString().slice(0,10);
+  out[date]={date,bars,seed,ready,full,open,gap,priorRanges:priorRanges.slice(),prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null,prevClose:prev?.full?prev.close:null,week:weeks.get(previousWeek)?{...weeks.get(previousWeek)}:null};
   prev={full,close:bars.at(-1).c,high:Math.max(...bars.map(b=>b.h)),low:Math.min(...bars.map(b=>b.l))};
-  if(full){priorRanges.push(prev.high-prev.low);if(priorRanges.length>60)priorRanges.shift();}
+  if(full){priorRanges.push(prev.high-prev.low);if(priorRanges.length>60)priorRanges.shift();const w=weeks.get(week);weeks.set(week,{high:Math.max(w?.high??-Infinity,prev.high),low:Math.min(w?.low??Infinity,prev.low),sessions:(w?.sessions||0)+1});}
  }
  return out;
 }
@@ -234,11 +238,45 @@ function matchDay(d,f){
  }
  return true;
 }
+function liveSessionStudy(rows,cutoff,meta,seed,settings){
+ const seen=rows.filter(r=>r[0]<=cutoff),rth=seen.filter(r=>r[0]>=570&&r[0]<960),overnight=cutoff>=570?priceRange(seen.filter(r=>r[0]>=-360&&r[0]<570),2,3):null;
+ const current=priceRange(rth,2,3),open=rth[0]?.[0]===570?rth[0][1]:null;
+ const hist=meta?.priorRanges?.slice(-settings.adrDays)||[],adr=hist.length===settings.adrDays?hist.reduce((s,n)=>s+n,0)/hist.length:null;
+ const bars=barsFor(rth,5),complete=bars.filter(b=>b.rows.length===5&&b.rows.every((r,i)=>r[0]===b.t+i));
+ let ema=seed,above=0,below=0,prev=null,bull=0,bear=0,strongBull=0,strongBear=0;
+ for(const b of complete){
+  if(b.c>b.o){bull++;if(b.h>b.l&&(b.c-b.o)/(b.h-b.l)>settings.strong/100)strongBull++}
+  if(b.c<b.o){bear++;if(b.h>b.l&&(b.o-b.c)/(b.h-b.l)>settings.strong/100)strongBear++}
+  if(prev!==null&&b.t!==prev+5){above=below=0}
+  ema=ema==null?b.c:ema+(b.c-ema)*2/21;
+  if(seed!=null){above=b.l>ema?above+1:0;below=b.h<ema?below+1:0;}
+  prev=b.t;
+ }
+ const opening=bars.slice(0,settings.orBars),or=opening.length===settings.orBars&&opening.every((b,i)=>b.t===570+i*5&&b.rows.length===5&&b.rows.every((r,j)=>r[0]===b.t+j))?{high:Math.max(...opening.map(b=>b.h)),low:Math.min(...opening.map(b=>b.l))}:null;
+ if(or)or.range=or.high-or.low;
+ return {current,open,adr:adr>0?adr:null,overnight,or,complete:complete.length,bull,bear,strongBull,strongBear,above,below,emaReady:seed!=null,gap:open!=null&&Number.isFinite(meta?.prevClose)?open-meta.prevClose:null,elapsed:cutoff>=570?Math.min(78,Math.floor((Math.min(cutoff,959)-570)/5)+1):0};
+}
+function studyPriceLevels(meta,s,settings){
+ const out=[],add=(id,label,price,color,minute)=>{if(settings.levels[id]&&Number.isFinite(price))out.push({label,price,color,minute})};
+ add('pdh','PDH',meta?.prevHigh,'#8464b9',570);add('pdl','PDL',meta?.prevLow,'#8464b9',570);add('pdc','PDC',meta?.prevClose,'#8464b9',570);
+ add('overnight','ONH',s.overnight?.high,'#64899b',570);add('overnight','ONL',s.overnight?.low,'#64899b',570);
+ add('open','Open',s.open,'#728093',570);
+ const o=s.or,t=570+settings.orBars*5;
+ if(o){add('or','OR High',o.high,'#b68b35',t);add('or','OR Low',o.low,'#b68b35',t);add('mid','OR 50%',(o.high+o.low)/2,'#a18e60',t);
+ for(const n of [1,2]){add('mm'+n,'MM '+n+'× ↑',o.high+n*o.range,'#168c78',t);add('mm'+n,'MM '+n+'× ↓',o.low-n*o.range,'#b35e68',t)}}
+ if(s.adr&&s.current){add('adr','ADR ↑',s.current.low+s.adr,'#3887aa',570);add('adr','ADR ↓',s.current.high-s.adr,'#3887aa',570);}
+ add('week','PWH',meta?.week?.high,'#6977ae',570);add('week','PWL',meta?.week?.low,'#6977ae',570);
+ return out;
+}
+function studyBarInfo(b,previous,prior,ema,adr){
+ const range=b.h-b.l,body=Math.abs(b.c-b.o),avg=prior.length===20?prior.reduce((s,x)=>s+x.h-x.l,0)/20:null;
+ return {range,body,bodyPct:range>0?100*body/range:null,upper:b.h-Math.max(b.o,b.c),lower:Math.min(b.o,b.c)-b.l,overlap:previous&&range>0?100*Math.max(0,Math.min(b.h,previous.h)-Math.max(b.l,previous.l))/range:null,emaDistance:Number.isFinite(ema)?b.c-ema:null,adrPct:adr>0?100*range/adr:null,avgPct:avg>0?100*range/avg:null,direction:b.c>b.o?'Bull':b.c<b.o?'Bear':'Doji'};
+}
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
   let days,dayIndex;
   self.onmessage=async ({data})=>{
     try {
-      if (typeof data==='string') return self.postMessage({date:data,rows:days[data],emaSeed:dayIndex[data]?.seed??null});
+      if (typeof data==='string') return self.postMessage({date:data,rows:days[data],emaSeed:dayIndex[data]?.seed??null,chartContext:chartDayContext(dayIndex[data])});
       if(data.researchStats){const d=dayIndex[data.date];return self.postMessage({researchStats:true,id:data.id,date:data.date,stats:openingRangeStats(d,data.orBars,data.adrDays),gap:d?.gap??null,dayRange:d?.full?Math.max(...d.bars.map(b=>b.h))-Math.min(...d.bars.map(b=>b.l)):null});}
       if(data.screener){const matches=Object.values(dayIndex).filter(d=>matchDay(d,data.filters)).map(d=>d.date);return self.postMessage({screener:true,id:data.id,matches,total:Object.keys(dayIndex).length});}
       if (data.history) {
