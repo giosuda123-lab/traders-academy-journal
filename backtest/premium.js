@@ -24,6 +24,7 @@ function getTicket(side){
  const reward=$('useTP').checked?(tpUnit==='r'?risk==null?NaN:tp*risk:convert(tp,tpUnit,false)):null;
  if(!Number.isInteger(qty)||qty<1||qty>cap)return {error:'Risk budget or contract quantity is invalid'};
  if([risk,reward].some(x=>x!==null&&(!Number.isFinite(x)||x<=0||Math.abs(x*4-Math.round(x*4))>1e-7)))return {error:'SL/TP must be positive multiples of 0.25 points'};
+ if(state.guardLocked)return {error:state.guardLocked+' · start a new session'};
  const p=state.position;const nextQty=p?(p.side===side?p.qty+qty:Math.abs(p.qty-qty)):qty;
  if(nextQty>cap)return {error:'Maximum contracts exceeded'};
  const tp2Points=$('tp2Points').valueAsNumber,tp1Qty=$('tp1Qty').valueAsNumber;
@@ -110,7 +111,7 @@ function renderTradeLabels(y,w,h){
     const base=p||{...o,entry:o.kind==='Stop-Limit'?o.limit:o.level};
     const stop=['stop','pendingSL'].includes(name);
     const net=signedPnl(base,stop?adversePrice(price,-base.side,base.slippage):price,q);
-    const denominator=Number.isFinite(base.initialRiskPerContract)?base.initialRiskPerContract*q:estimatedRisk(base,p?p.stop:base.entry-base.side*o.risk,q);
+    const denominator=Number.isFinite(base.initialRiskPerContract)?base.initialRiskPerContract*q:estimatedRisk(base,p?p.stop:Number.isFinite(o.risk)?base.entry-base.side*o.risk:null,q);
     text.textContent=(stop?'SL':name==='tp2'?'TP2':'TP')+' · '+signedMoney(net)+(denominator>0?' · '+(net/denominator).toFixed(2)+'R':'');
   }
  }
@@ -122,17 +123,47 @@ function showAnalytics(){
  for(const [label,value] of entries){const box=document.createElement('div'),a=document.createElement('small'),b=document.createElement('strong');a.textContent=label;b.textContent=value;box.append(a,b);root.append(box)}
  const canvas=$('equityCanvas'),ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,min=Math.min(...x.equity),max=Math.max(...x.equity),range=Math.max(1,max-min);
  ctx.clearRect(0,0,w,h);ctx.strokeStyle='#3a90ee';ctx.lineWidth=2;ctx.beginPath();x.equity.forEach((n,i)=>{const px=12+i*(w-24)/Math.max(1,x.equity.length-1),py=h-12-(n-min)/range*(h-24);if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py)});ctx.stroke();
+ const groups=$('analyticsGroups');groups.replaceChildren();
+ const grouped=new Map();
+ for(const t of state.trades){for(const [label,val] of [['Direction',t.side===1?'Long':'Short'],['Style',t.style||'Unclassified'],['Setup',t.setup||'Unclassified'],['NY time',t.start<0?'Overnight':t.start<630?'Before 10:30':t.start<780?'10:30–13:00':'After 13:00']]){
+  const k=label+' · '+val;if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(t);
+ }}
+ for(const [label,trades] of grouped){const r=document.createElement('tr'),x=tradeStats(trades);for(const v of [label,x.count,signedMoney(x.net),(x.winRate*100).toFixed(0)+'%'])r.insertCell().textContent=v;groups.append(r)}
  const body=$('analyticsTrades');body.replaceChildren();
- state.trades.forEach((t,i)=>{const row=document.createElement('tr');for(const v of [i+1,t.side===1?'Long':'Short',t.qty,signedMoney(t.net),t.initialRisk==null?'—':money(t.initialRisk),t.actualRisk==null?'—':money(t.actualRisk),t.realizedR==null?'—':t.realizedR.toFixed(2),t.mfePoints==null?'—':t.mfePoints.toFixed(2),t.maePoints==null?'—':t.maePoints.toFixed(2),t.setup||'—',t.style||'—']){row.insertCell().textContent=v}const btn=document.createElement('button');btn.textContent='Chart';btn.onclick=()=>{const frame=+$('frame').value,index=bars.findIndex(b=>b.t===Math.floor(t.start/frame)*frame);if(index>=0){offset=limitOffset(state.index-index-Math.floor(count/2));$('analyticsDialog').close();draw()}};row.insertCell().append(btn);body.append(row)});
+ state.trades.forEach((t,i)=>{const row=document.createElement('tr');for(const v of [i+1,t.side===1?'Long':'Short',t.qty,signedMoney(t.net),t.initialRisk==null?'—':money(t.initialRisk),t.actualRisk==null?'—':money(t.actualRisk),t.realizedR==null?'—':t.realizedR.toFixed(2),t.mfePoints==null?'—':t.mfePoints.toFixed(2),t.maePoints==null?'—':t.maePoints.toFixed(2),t.setup||'—',t.style||'—']){row.insertCell().textContent=v}const btn=document.createElement('button');btn.textContent='Chart';btn.onclick=()=>{const frame=+$('frame').value,index=bars.findIndex(b=>b.t===Math.floor(t.start/frame)*frame);if(index>=0){offset=limitOffset(state.index-index-Math.floor(count/2));$('analyticsDialog').close();draw()}};row.insertCell().append(btn);const note=document.createElement('input');note.value=t.mistake||'';note.placeholder='Mistake / notes';note.onchange=()=>{t.mistake=note.value.slice(0,200);refresh()};row.insertCell().append(note);body.append(row)});
  $('analyticsDialog').showModal();
 }
+const presetIds=['qty','risk','reward','fee','slippage','slUnit','tpUnit','sizeMode','riskBudget','useSL','useTP','maxContracts','tp2Points','tp1Qty','autoBE','trailing'];
+function savePreset(){
+ if(!userKey)return;const data=Object.fromEntries(presetIds.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
+ localStorage.setItem(userKey+':orderPreset',JSON.stringify(data));say('Order preset saved');
+}
+function loadPreset(){
+ if(!userKey)return;const data=JSON.parse(localStorage.getItem(userKey+':orderPreset')||'{}');
+ for(const id of presetIds)if(id in data){if($(id).type==='checkbox')$(id).checked=!!data[id];else $(id).value=data[id]}
+ updateTicket();
+}
+function loadLimits(){
+ state.limits??={loss:0,profit:0};
+ $('dailyLoss').value=state.limits.loss;$('dailyProfit').value=state.limits.profit;
+}
+function changeLimits(){
+ if(!state)return;
+ const loss=$('dailyLoss').valueAsNumber,profit=$('dailyProfit').valueAsNumber;
+ if(![loss,profit].every(v=>Number.isFinite(v)&&v>=0)){loadLimits();return}
+ state.limits={loss,profit};const b=revealed().at(-1);
+ if(b&&sessionGuard(state,b.c,b.rows.at(-1)[0]))say(state.guardLocked);
+ refresh();
+}
 function setupPremium(){
+ $('savePreset').onclick=savePreset;$('loadPreset').onclick=loadPreset;
+ $('dailyLoss').onchange=$('dailyProfit').onchange=changeLimits;
  for(const id of ['qty','kind','symbol','level','limitPrice','risk','reward','fee','slippage','slUnit','tpUnit','sizeMode','riskBudget','useSL','useTP','maxContracts','tp2Points','tp1Qty','autoBE','trailing'])$(id).addEventListener('input',updateTicket);
  $('analytics').onclick=()=>{if(state)showAnalytics()};$('analyticsClose').onclick=()=>$('analyticsDialog').close();
  $('be').onclick=breakEven;$('cancelOrders').onclick=cancelPending;
- $('reverse').onclick=()=>{if(!state?.position)return;const p=state.position,last=currentQuote(),time=revealed().at(-1).rows.at(-1)[0];const order={...p,kind:'Market',qty:p.qty*2,side:-p.side,risk:p.risk,reward:p.reward};executeMarket(state,order,adversePrice(last,order.side,p.slippage),time);state.orderHistory.push({...order,status:'Filled',eventTime:time});refresh()};
- const dateMove=delta=>{const select=$('date'),next=select.selectedIndex+delta;if(next>=0&&next<select.options.length){blindDay=false;select.classList.remove('blind');select.selectedIndex=next;requestDay()}};
+ $('reverse').onclick=()=>{if(!state?.position||state.guardLocked)return;const p=state.position,last=currentQuote(),time=revealed().at(-1).rows.at(-1)[0];const order={...p,kind:'Market',qty:p.qty*2,side:-p.side,risk:p.risk,reward:p.reward};executeMarket(state,order,adversePrice(last,order.side,p.slippage),time);state.orderHistory.push({...order,status:'Filled',eventTime:time});refresh()};
+ const dateMove=delta=>{const select=$('date'),next=select.selectedIndex+delta;if(next>=0&&next<select.options.length){blindDay=false;select.classList.remove('blind');select.disabled=false;select.selectedIndex=next;requestDay()}};
  $('prevDay').onclick=()=>dateMove(-1);$('nextDay').onclick=()=>dateMove(1);
- $('randomDay').onclick=()=>{const select=$('date');if(!select.options.length)return;blindDay=true;select.classList.add('blind');select.selectedIndex=Math.floor(Math.random()*select.options.length);requestDay()};
- $('revealDate').onclick=()=>{blindDay=false;$('date').classList.remove('blind');draw();refresh()};
+ $('randomDay').onclick=()=>{const select=$('date');if(!select.options.length)return;blindDay=true;select.classList.add('blind');select.disabled=true;select.selectedIndex=Math.floor(Math.random()*select.options.length);requestDay()};
+ $('revealDate').onclick=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');draw();refresh()};
 }
