@@ -35,7 +35,7 @@ function updatePanel(){
     const price=item.entry??item.level;
     const fields=[contract(item),item.side===1?'Buy':'Sell',item.qty,item.kind,
       item.start==null?'—':localStamp(item.start),price.toFixed(2),
-      item.stop??price-item.side*item.risk,item.target??price+item.side*item.reward,
+      item.stop??(Number.isFinite(item.risk)&&item.entry==null?price-item.side*item.risk:'—'),item.target??(Number.isFinite(item.reward)&&item.entry==null?price+item.side*item.reward:'—'),
       (item.time??item.eventTime)==null?'—':localStamp(item.time??item.eventTime),item.price??item.fill??last,item.status||item.reason||'—',net==null?'—':money(net)];
     fields.forEach((value,i)=>{
       const cell=row.insertCell();

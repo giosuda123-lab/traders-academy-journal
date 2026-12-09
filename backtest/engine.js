@@ -56,29 +56,50 @@ function replayCursor(bars, minute){
   return result;
 }
 function barStamp(date,minute){return Date.parse(date)/60000+minute}
-function closeTrade(state,price,time,reason,quantity=state.position.qty) {
-  const p=state.position;
-  const qty=Math.min(p.qty,quantity);
-  if(!Number.isInteger(qty)||qty<1)return;
-  const net=(price-p.entry)*p.side*qty*(p.symbol==='MES'?5:50)-p.fee*qty;
-  state.trades.push({...p,qty,price,time,reason,net});
-  if(qty===p.qty)state.position=null;
-  else p.qty-=qty;
+function valuePerPoint(symbol){return symbol==='MES'?5:50}
+function signedPnl(p,price,qty=p.qty){return (price-p.entry)*p.side*qty*valuePerPoint(p.symbol)-(p.fee||0)*qty}
+function estimatedRisk(p,stop=p.stop,qty=p.qty){if(!Number.isFinite(stop))return null;return Math.max(0,-signedPnl(p,adversePrice(stop,-p.side,p.slippage),qty))}
+function riskQuantity(budget,points,symbol,fee,slippage,cap){const unit=points*valuePerPoint(symbol)+fee+slippage*.25*valuePerPoint(symbol);return budget>0&&unit>0?Math.max(0,Math.min(cap,Math.floor(budget/unit+1e-10))):0}
+function newPosition(order,price,time){
+ const p={...order,start:time,entry:price,stop:Number.isFinite(order.risk)?price-order.side*order.risk:null,target:Number.isFinite(order.reward)?price+order.side*order.reward:null,maePoints:0,mfePoints:0};
+ p.initialRiskPerContract=estimatedRisk(p,p.stop,1);p.tp2=order.tp2Points>0&&order.tp1Qty>0&&order.tp1Qty<order.qty?price+order.side*order.tp2Points:null;
+ return p;
+}
+function excursion(p,price){const n=(price-p.entry)*p.side;p.maePoints=Math.max(p.maePoints||0,-n);p.mfePoints=Math.max(p.mfePoints||0,n)}
+function closeTrade(state,price,time,reason,quantity=state.position?.qty){
+ const p=state.position;if(!p)return;
+ const qty=Math.min(p.qty,quantity);if(!Number.isInteger(qty)||qty<1)return;
+ excursion(p,price);
+ const net=signedPnl(p,price,qty),initialRisk=Number.isFinite(p.initialRiskPerContract)?p.initialRiskPerContract*qty:null;
+ state.trades.push({...p,qty,price,time,reason,net,initialRisk,actualRisk:Number.isFinite(p.maePoints)?p.maePoints*qty*valuePerPoint(p.symbol):null,realizedR:initialRisk>0?net/initialRisk:null});
+ if(qty===p.qty)state.position=null;
+ else {p.qty-=qty;if(p.tp1Qty>=p.qty){p.tp2=null;p.tp1Qty=0;}}
 }
 function executeMarket(state,order,price,time){
-  const p=state.position;
-  if(!p){state.position={...order,start:time,entry:price,stop:price-order.side*order.risk,target:price+order.side*order.reward};return;}
-  if(p.symbol!==order.symbol)throw Error('Instrument mismatch');
-  if(p.side===order.side){
-    const total=p.qty+order.qty;
-    p.entry=(p.entry*p.qty+price*order.qty)/total;
-    p.fee=(p.fee*p.qty+order.fee*order.qty)/total;
-    p.qty=total;
-    return;
-  }
-  const closed=Math.min(p.qty,order.qty);
-  closeTrade(state,price,time,'Market',closed);
-  if(order.qty>closed)executeMarket(state,{...order,qty:order.qty-closed},price,time);
+ const p=state.position;
+ if(!p){state.position=newPosition(order,price,time);return}
+ if(p.symbol!==order.symbol)throw Error('Instrument mismatch');
+ if(p.side===order.side){
+  const old=p.qty,total=old+order.qty,prior=p.initialRiskPerContract,add=estimatedRisk({...order,entry:price,stop:p.stop},p.stop,1);
+  p.entry=(p.entry*old+price*order.qty)/total;p.fee=(p.fee*old+order.fee*order.qty)/total;
+  p.initialRiskPerContract=Number.isFinite(prior)&&Number.isFinite(add)?(prior*old+add*order.qty)/total:null;
+  // Excursion across changing average entries cannot be reconstructed exactly from aggregate OHLC.
+  p.excursionApprox=true;p.qty=total;return;
+ }
+ const closed=Math.min(p.qty,order.qty);closeTrade(state,price,time,'Market',closed);
+ if(order.qty>closed)executeMarket(state,{...order,qty:order.qty-closed},price,time);
+}
+function updateProtection(p,close){
+ if(!Number.isFinite(close))return;
+ const favorable=(close-p.entry)*p.side,sign=p.side;
+ const protective=n=>{n=sign===1?Math.floor(n*4)/4:Math.ceil(n*4)/4;if((close-n)*sign>0&&(!Number.isFinite(p.stop)||(n-p.stop)*sign>0))p.stop=n};
+ if(p.autoBE>0&&favorable>=p.autoBE)protective(sign===1?Math.ceil(p.entry*4)/4:Math.floor(p.entry*4)/4);
+ if(p.trailing>0&&favorable>=p.trailing)protective(close-sign*p.trailing);
+}
+function tradeStats(trades,capital=0){
+ let net=0,wins=0,losses=0,grossWin=0,grossLoss=0,peak=capital,dd=0;const equity=[capital];
+ for(const t of trades){net+=t.net;if(t.net>0){wins++;grossWin+=t.net}else if(t.net<0){losses++;grossLoss-=t.net}const n=capital+net;peak=Math.max(peak,n);dd=Math.max(dd,peak-n);equity.push(n)}
+ return {net,wins,losses,count:trades.length,winRate:trades.length?wins/trades.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:null,expectancy:trades.length?net/trades.length:0,avgWin:wins?grossWin/wins:0,avgLoss:losses?grossLoss/losses:0,drawdown:dd,equity}
 }
 function adversePrice(price,side,ticks=0){return Math.round(price*4+side*Math.max(0,Math.floor(ticks||0)))/4}
 function pendingFill(order,open,high,low){
@@ -106,27 +127,39 @@ function indicatorValues(bars,kind,period,sessionDate){
   result.push(value);
  }return result;
 }
-function processMinute(state,[time,open,high,low]) {
-  let enteredOnLimit=false;
-  const order=state.order;
-  if (order) {
-    const fill=pendingFill(order,open,high,low);
-    if(fill){
-      const entry=fill.entry;
-      state.position={...order,entry,start:time,stop:entry-order.side*order.risk,target:entry+order.side*order.reward};
-      state.orderHistory?.push({...order,status:'Filled',fill:entry,eventTime:time});
-      state.order=null;
-      enteredOnLimit=!fill.gap&&fill.limit;
-      if(!fill.gap)open=entry;
-    }
-  }
-  const p=state.position;
-  if (!p) return;
-  const long=p.side===1;
-  if (long ? open<=p.stop : open>=p.stop) closeTrade(state,adversePrice(open,-p.side,p.slippage),time,'SL');
-  else if (long ? open>=p.target : open<=p.target) closeTrade(state,open,time,'TP');
-  else if (long ? low<=p.stop : high>=p.stop) closeTrade(state,adversePrice(p.stop,-p.side,p.slippage),time,'SL');
-  else if (!enteredOnLimit && (long ? high>=p.target : low<=p.target)) closeTrade(state,p.target,time,'TP');
+function sessionGuard(state,price,time){
+ if(state.guardLocked)return true;
+ const limits=state.limits||{},net=state.trades.reduce((s,t)=>s+t.net,0),pos=state.position;
+ const equityPnL=net+(pos?signedPnl(pos,price):0);
+ const reason=limits.loss>0&&equityPnL<=-limits.loss?'Daily loss limit':limits.profit>0&&equityPnL>=limits.profit?'Daily profit target':null;
+ if(!reason)return false;
+ if(pos)closeTrade(state,adversePrice(price,-pos.side,pos.slippage),time,reason);
+ if(state.order){state.orderHistory?.push({...state.order,status:'Cancelled',eventTime:time,reason});state.order=null;}
+ state.guardLocked=reason;return true;
+}
+function processMinute(state,[time,open,high,low,close]){
+ let enteredOnLimit=false,intraminute=false;const order=state.order;
+ if(order){const fill=pendingFill(order,open,high,low);if(fill){
+  state.position=newPosition(order,fill.entry,time);
+  state.orderHistory?.push({...order,status:'Filled',fill:fill.entry,eventTime:time});state.order=null;
+  enteredOnLimit=!fill.gap&&fill.limit;intraminute=!fill.gap;if(intraminute)open=fill.entry;
+ }}
+ let p=state.position;if(!p)return;
+ const long=p.side===1,stop=Number.isFinite(p.stop),target=Number.isFinite(p.target);
+ const hitStop=stop&&(long?low<=p.stop:high>=p.stop),gapStop=stop&&(long?open<=p.stop:open>=p.stop);
+ const hitTarget=target&&(long?high>=p.target:low<=p.target),gapTarget=target&&(long?open>=p.target:open<=p.target);
+ excursion(p,open);
+ function take(price){const partial=Number.isFinite(p.tp2)&&p.tp1Qty>0&&p.tp1Qty<p.qty;
+  const next=p.tp2;closeTrade(state,price,time,'TP',partial?p.tp1Qty:p.qty);
+  if(state.position&&partial){p=state.position;p.target=next;p.tp2=null;p.tp1Qty=0;}
+ }
+ if(gapStop){closeTrade(state,adversePrice(open,-p.side,p.slippage),time,'SL');return}
+ if(gapTarget&&!intraminute){take(open);if(!state.position)return;p=state.position;}
+ // If both touch inside a minute, stop is first; do not claim unobserved favorable extremes.
+ if(hitStop&&state.position){closeTrade(state,adversePrice(p.stop,-p.side,p.slippage),time,'SL');return}
+ if(hitTarget&&!enteredOnLimit&&state.position&&!gapTarget){take(p.target);if(!state.position)return;p=state.position;}
+ if(!intraminute){excursion(p,high);excursion(p,low)}else p.excursionApprox=true;
+ if(Number.isFinite(close)){excursion(p,close);updateProtection(p,close)}
 }
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
   let days;
