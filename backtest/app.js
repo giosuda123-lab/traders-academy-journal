@@ -21,6 +21,7 @@ function finished(){
   return researchMode||!bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
 }
 let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor,autoScale=true,manualRange=null;
+let crosshairOrderPrice=null;
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
 let referenceChart=localStorage.getItem('es-chart-style')!=='classic';
@@ -394,7 +395,6 @@ let paintFrame;
 function queueDraw(){
   if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()});
 }
-let crosshairOrderPrice=null;
 function hideCrosshairOrder(){crosshairOrderPrice=null;$('crosshairOrderPlus').hidden=true;}
 function renderCrosshairOrder(w,h){
  const button=$('crosshairOrderPlus'),size=mobileWorkspace()?34:23;
