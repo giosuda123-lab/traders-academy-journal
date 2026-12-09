@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=3');
+const worker=new Worker('engine.js?v=4');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -97,13 +97,24 @@ function openSession(){
   const date=$('date').value,session=$('session').value,frame=$('frame').value;
   const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<960);
   bars=barsFor(active,+frame);
-  key=[userKey,source.name,source.size,source.lastModified,date,session,frame].join(':');
+  const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
+  key=prefix+':timeline-v1';
   localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
-  state=JSON.parse(localStorage.getItem(key)||'null')||{index:0,trades:[]};
-  if(state.minute==null){
-    state.minute=bars.length&&localStorage.getItem(key)?bars[state.index].rows.length-1:0;
-  }
+  const legacy=localStorage.getItem(prefix+':'+frame);
+  state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{index:0,minute:0,trades:[]};
   state.shapes??=[];
+  if(state.replayMinute==null){
+    const oldBar=bars[Math.max(0,Math.min(bars.length-1,state.index||0))];
+    state.replayMinute=oldBar?.rows[Math.max(0,Math.min(oldBar.rows.length-1,state.minute??oldBar.rows.length-1))]?.[0]??null;
+    for(const shape of state.shapes){
+      if(shape.coordinate==='time')continue;
+      if(shape.points.every(([i])=>i>=0&&i<bars.length)){
+        shape.points=shape.points.map(([i,p])=>[barStamp(date,bars[i].t),p]);
+        shape.coordinate='time';
+      }else shape.legacyFrame=+frame;
+    }
+  }
+  Object.assign(state,replayCursor(bars,state.replayMinute??bars[0]?.rows[0][0]));
   version++;
   past=[];
   loading=false;
@@ -163,11 +174,12 @@ $('reset').onclick=()=>{
 };
 $('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;draw()};
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
-$('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market'};
+$('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market';if(state)refresh()};
 function submit(side){
   const kind=$('kind').value;
   const [level,qty,risk,reward,fee]=['level','qty','risk','reward','fee'].map(id=>$(id).valueAsNumber);
-  const last=revealed().at(-1).c;
+  const last=revealed().at(-1)?.c;
+  if(!Number.isFinite(last)||finished()||state.order||(state.position&&kind!=='Market'))return;
   if(!Number.isInteger(qty)||qty<1||!(fee>=0)||![risk,reward].every(n=>n>0&&tick(n)===n))
     return say('შეამოწმე რაოდენობა, ხარჯი და SL/TP');
   if(kind!=='Market'&&(!(level>0)||tick(level)!==level||(level-last)*side*(kind==='Stop'?1:-1)<=0))
@@ -176,8 +188,8 @@ function submit(side){
   const order={symbol,kind,side,qty,risk,reward,fee,level:kind==='Market'?last:level};
   if(kind==='Market'){
     const start=bars[state.index].rows[state.minute][0];
-    state.position={...order,start,entry:last,stop:last-side*risk,target:last+side*reward};
-    tab='open';
+    executeMarket(state,order,last,start);
+    tab=state.position?'open':'history';
     say(symbol+' · შესრულდა '+last);
   }else{
     state.order=order;
@@ -195,11 +207,13 @@ $('exit').onclick=()=>{
   refresh();
 };
 function refresh(){
+  state.replayMinute=bars[state.index]?.rows[state.minute]?.[0]??null;
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
   $('clock').textContent=b?localStamp(b.rows.at(-1)[0]):'მონაცემები არ არის';
   $('step').disabled=$('play').disabled=finished();
-  $('buy').disabled=$('sell').disabled=!!(p||o)||$('step').disabled;
+  $('buy').disabled=$('sell').disabled=!!o||!!(p&&$('kind').value!=='Market')||$('step').disabled;
+  $('partial').disabled=!p;
   $('symbol').disabled=!!(p||o);
   $('exit').disabled=!p&&!o;
   $('exit').textContent=p?'პოზიციის დახურვა':'ორდერის გაუქმება';
@@ -210,6 +224,13 @@ function refresh(){
   updatePanel();
   draw();
 }
+$('partial').onclick=()=>{
+  const p=state.position,b=revealed().at(-1),qty=$('qty').valueAsNumber;
+  if(!p||!b||!Number.isInteger(qty)||qty<1||qty>p.qty)return say('შეამოწმე დასახური კონტრაქტების რაოდენობა');
+  closeTrade(state,b.c,b.rows.at(-1)[0],'Partial',qty);
+  tab=state.position?'open':'history';
+  refresh();
+};
 $('symbol').onchange=()=>localStorage.setItem('es-symbol',$('symbol').value);
 setupDesk();
 $('export').onclick=()=>{
@@ -242,6 +263,7 @@ function draw(){
   if(start<=-past.length+25)loadEarlier();
   const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
   if(end>=0)visible.push(...revealed().slice(Math.max(0,start),end+1));
+  if(!visible.length){scale=null;return}
   const origin=count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>(index-start+origin+.6)*dx;
   const levels={};
@@ -314,6 +336,21 @@ function draw(){
     mark(({entry:'Entry',stop:'SL',target:'TP',level:o?.kind})[name],n,name==='stop'?'#ff7883':name==='target'?'#45d4ac':'#e9c37b');
   }
   scale.indexAt=x=>Math.round(x/dx-.6+start-origin);
+  const frame=+$('frame').value,date=$('date').value,known=[...past,...revealed()];
+  const firstStamp=barStamp(known[0].date||date,known[0].t);
+  const lastStamp=barStamp(known.at(-1).date||date,known.at(-1).t);
+  scale.stampAt=index=>{
+    const b=known[index+past.length];
+    if(b)return barStamp(b.date||date,b.t);
+    return index < -past.length ? firstStamp+(index+past.length)*frame : lastStamp+(index-state.index)*frame;
+  };
+  scale.indexForStamp=stamp=>{
+    if(stamp<firstStamp)return null;
+    if(stamp>lastStamp)return state.index+(stamp-lastStamp)/frame;
+    let lo=0,hi=known.length-1;
+    while(lo<hi){const mid=Math.ceil((lo+hi)/2),b=known[mid];if(barStamp(b.date||date,b.t)<=stamp)lo=mid;else hi=mid-1}
+    return lo-past.length;
+  };
   markers(ctx,xAt,y,w,h);
   renderTools(ctx,xAt,y,w,h);
   if(cursor&&!drag?.handle){
