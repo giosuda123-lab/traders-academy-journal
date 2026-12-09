@@ -75,7 +75,7 @@ body:has(#workspace:not([hidden]))>details{display:none}
 <select id="session" aria-label="სესია"><option>RTH</option><option>ETH</option></select>
 <select id="frame" aria-label="ინტერვალი"><option value="1">1 წთ</option><option selected value="5">5 წთ</option><option value="10">10 წთ</option><option value="15">15 წთ</option><option value="30">30 წთ</option></select>
 <label>ბიჯი <select id="stride"><option value="minute">1 წუთი</option><option value="bar">სანთელი</option></select></label>
-<label><input type="checkbox" id="ema" style="min-height:0"> EMA 20</label><button id="indicators">ƒx Indicators</button><button id="objectTree">▤ Objects</button>
+<label><input type="checkbox" id="ema" style="min-height:0"> EMA 20</label><button id="indicators">ƒx Indicators</button><button id="objectTree">▤ Objects</button><label title="Snap to OHLC"><input type="checkbox" id="magnet" style="min-height:0"> Magnet</label>
 <button id="play" class="gold">▶ დაწყება</button><button id="step">შემდეგი →</button>
 <select id="speed" aria-label="სიჩქარე"><option value="1000">1×</option><option value="500">2×</option><option value="200">5×</option><option value="100">10×</option></select>
 <select id="zone" aria-label="დროის სარტყელი"><option value="America/New_York">New York</option><option value="Asia/Tbilisi">თბილისი</option><option>UTC</option><option value="Europe/London">London</option><option value="America/Chicago">Chicago</option><option value="Europe/Berlin">Berlin</option></select>
@@ -102,5 +102,5 @@ body:has(#workspace:not([hidden]))>details{display:none}
 </details>
 <dialog id="objectDialog"><div class="indicator-head"><strong>Object Tree</strong><button id="objectClose">×</button></div><div id="objectList"></div></dialog><dialog id="indicatorDialog"><div class="indicator-head"><strong>Indicators</strong><button id="indicatorClose">×</button></div><input id="indicatorSearch" placeholder="Search indicators"><div id="indicatorChoices"></div><div id="indicatorList"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/site.js"></script>
-<script src="engine.js?v=6"></script><script src="desk.js?v=8"></script><script src="tools.js?v=8"></script><script src="app.js?v=8"></script>
+<script src="engine.js?v=9"></script><script src="desk.js?v=8"></script><script src="tools.js?v=9"></script><script src="app.js?v=9"></script>
 </html>
