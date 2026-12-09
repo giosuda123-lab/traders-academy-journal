@@ -12,7 +12,7 @@ function setupMobileWorkspace(){
  let mobile=false,prior=null,crosshair=false;
  const editable=el=>!!el?.closest?.('input,textarea,select,[contenteditable=true]');
  root.addEventListener('selectstart',e=>{if(mobile&&!editable(e.target))e.preventDefault()});
- root.addEventListener('contextmenu',e=>{if(mobile&&!editable(e.target))e.preventDefault()});
+ root.addEventListener('contextmenu',e=>{if(mobile&&!editable(e.target)){e.preventDefault();e.stopPropagation()}},true);
  const closeMenu=()=>{if(menu.open)menu.close()};
  const closeTicket=()=>{ticket.hidden=true;root.classList.add('ticket-closed');root.classList.remove('mobile-ticket-open')};
  function layout(){
@@ -61,6 +61,7 @@ function setupMobileWorkspace(){
  const xy=e=>({x:e.offsetX,y:e.offsetY});
  const pair=()=>{const [a,b]=[...touches.values()];return {centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)}};
  const release=e=>{if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId)};
+ canvas.addEventListener('touchstart',e=>{if(mobile&&e.cancelable)e.preventDefault()},{passive:false});
  canvas.onpointerdown=e=>{
   if(e.pointerType!=='touch'||!mobile)return original.down(e);
   if(e.cancelable)e.preventDefault();
