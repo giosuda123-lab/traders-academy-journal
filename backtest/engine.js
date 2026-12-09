@@ -177,10 +177,15 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
         }
         return self.postMessage({history,before:from?dates[from]:null,version:data.version});
       }
-      const parsed=parseES(await data.text());
+      if(!data.dataset)throw Error('Unknown history request');
+      const bytes=data.raw?await data.raw.arrayBuffer():await new Response(data.compressed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+      if(sha!==data.expectedSha)throw Error('ისტორიული მონაცემების SHA-256 არ ემთხვევა');
+      const parsed=parseES(new TextDecoder().decode(bytes));
       days=parsed.days;
-      self.postMessage({dates:Object.keys(days),duplicates:parsed.duplicates});
+      const dates=Object.keys(days);
+      self.postMessage({attempt:data.attempt,dates,rthDates:dates.filter(d=>days[d].some(r=>r[0]>=570&&r[0]<960)),duplicates:parsed.duplicates});
     }
-    catch(error) { self.postMessage({error:error.message}); }
+    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt}); }
   };
 }
