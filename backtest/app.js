@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=21');
+const worker=new Worker('engine.js?v=22');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -281,7 +281,7 @@ function submit(side){
     tab=state.position?'open':'history';
     say(symbol+' · შესრულდა '+last);
   }else{
-    const pending={...order,maxQty:$('maxContracts').valueAsNumber,id:Date.now()+'-'+Math.random().toString(36).slice(2,9),...(!state.position?{netOrder:true}:{})};
+    const pending={...order,queuedOrder:true,maxQty:$('maxContracts').valueAsNumber,id:Date.now()+'-'+Math.random().toString(36).slice(2,9),...(!state.position?{netOrder:true}:{})};
     setPendingOrders(state,[...pendingOrders(state),pending]);
     state.orderHistory.push({...pending,status:'Pending',eventTime:bars[state.index].rows[state.minute][0]});
     tab='pending';
@@ -404,7 +404,7 @@ function renderCrosshairOrder(w,h){
 }
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio;
-  if(w<=100||h<=80||!state){hideCrosshairOrder();return;}
+  if(w<=100||h<=80||!state){hideCrosshairOrder();$('shapeActions').hidden=true;return;}
   if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
     canvas.width=Math.round(w*d);
     canvas.height=Math.round(h*d);
@@ -412,14 +412,14 @@ function draw(){
   ctx.setTransform(d,0,0,d,0,0);
   ctx.clearRect(0,0,w,h);
   $('quote').textContent='';
-  if(!bars.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();return}
+  if(!bars.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();$('shapeActions').hidden=true;return}
   const shift=Math.floor(offset);
   const end=state.index-shift;
   const start=Math.max(-past.length,end-count+1);
   if(start<=-past.length+25)loadEarlier();
   const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
   if(end>=0)visible.push(...revealed().slice(Math.max(0,start),end+1));
-  if(!visible.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();return}
+  if(!visible.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();$('shapeActions').hidden=true;return}
   const origin=count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>plotLeft()+(index-start+origin+.6)*dx;
   const levels=bracketLevels();
