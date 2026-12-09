@@ -40,6 +40,7 @@ function updatePanel(){
     fields.forEach((value,i)=>{
       const cell=row.insertCell();
       cell.textContent=value;
+      if(tab==='pending'&&i===10){const cancel=document.createElement('button');cancel.textContent='× Cancel';cancel.title='Cancel this order';cancel.onclick=()=>cancelPending(item.id);cell.append(cancel);}
       if(i===1||i===11&&net!=null)cell.className=(i===1?item.side:net)>=0?'positive':'negative';
     });
     body.append(row);
