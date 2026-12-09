@@ -1,5 +1,5 @@
 'use strict';
-let tool='pan',draft=null,redoShapes=[],anchor,selectedShape=null,shapeDrag=null,undoHistory=[];
+let tool='pan',draft=null,redoShapes=[],anchor,selectedShape=null,shapeDrag=null,undoHistory=[],shapeClipboard=null,thirdPoint=false;
 const cloneShapes=()=>JSON.parse(JSON.stringify(state.shapes));
 function rememberShapes(){undoHistory.push(cloneShapes());if(undoHistory.length>100)undoHistory.shift();redoShapes=[];}
 function selectedItem(){return state?.shapes[selectedShape]}
@@ -7,7 +7,7 @@ function clearSelection(){selectedShape=null;shapeDrag=null;}
 function shapePixels(item){return item.points.map(([i,p])=>[scale.xAt(item.coordinate==='time'?scale.indexForStamp(i):i),scale.y(p)]);}
 function distanceSegment(x,y,x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,q=dx*dx+dy*dy;const t=q?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/q)):0;return Math.hypot(x-x1-t*dx,y-y1-t*dy)}
 function setupTools(){
-  const names={pan:'✥ გაწევა',line:'╱ ხაზი',horizontal:'─ დონე',vertical:'│ დრო',ray:'↗ Ray',arrow:'↗ ისარი',box:'□ ზონა',pen:'✎ ფანქარი',text:'T ტექსტი',measure:'↕ საზომი',fib:'≡ Fibonacci',long:'↑ Long',short:'↓ Short'};
+  const names={pan:'✥ გაწევა',line:'╱ ხაზი',horizontal:'─ დონე',vertical:'│ დრო',ray:'↗ Ray',channel:'∥ Channel',measured:'↗ ABC',label:'◇ Price',dateRange:'↔ Date Range',arrow:'↗ ისარი',box:'□ ზონა',pen:'✎ ფანქარი',text:'T ტექსტი',measure:'↕ საზომი',fib:'≡ Fibonacci',long:'↑ Long',short:'↓ Short'};
   for(const [id,name] of Object.entries(names)){
     const button=document.createElement('button');
     button.textContent=name;
@@ -82,6 +82,7 @@ function hitShape(e){
   let d=Infinity;
   if(item.type==='horizontal')d=Math.abs(y-y1);
   else if(item.type==='vertical')d=Math.abs(x-x1);
+  else if(item.type==='label')d=Math.hypot(x-x1,y-y1);
   else if(item.type==='text')d=x>=x1-6&&x<x1+Math.max(35,(item.text?.length||0)*9)&&Math.abs(y-y1)<18?0:Infinity;
   else if(item.type==='box')d=Math.min(distanceSegment(x,y,x1,y1,x2,y1),distanceSegment(x,y,x2,y1,x2,y2),distanceSegment(x,y,x2,y2,x1,y2),distanceSegment(x,y,x1,y2,x1,y1));
   else for(let k=1;k<p.length;k++)d=Math.min(d,distanceSegment(x,y,...p[k-1],...p[k]));
@@ -105,12 +106,15 @@ function resetTools(){
   chooseTool('pan');
 }
 function cancelTool(){
-  draft=anchor=null;
+  draft=anchor=null;thirdPoint=false;
   $('note').hidden=true;
   draw();
 }
 function chartPoint(e){
-  return [Math.max(scale.firstStamp,scale.stampAt(scale.indexAt(e.offsetX))),scale.price(e.offsetY)];
+  const index=scale.indexAt(e.offsetX),bar=scale.barAt(index);
+  let price=scale.price(e.offsetY);
+  if($('magnet').checked&&bar){const choices=[bar.o,bar.h,bar.l,bar.c];price=choices.reduce((best,p)=>Math.abs(p-price)<Math.abs(best-price)?p:best)}
+  return [Math.max(scale.firstStamp,scale.stampAt(index)),price];
 }
 function saveShape(shape){
   rememberShapes();state.shapes.push(shape);
@@ -133,6 +137,9 @@ function startTool(e){
   e.preventDefault();
   pause();
   const point=chartPoint(e);
+  if(thirdPoint&&draft){
+    draft.points[2]=point;thirdPoint=false;saveShape(draft);return true;
+  }
   const item={coordinate:'time',type:tool,width:+$('width').value,dash:$('dash').value,font:+$('fontSize').value,color:$('ink').value,points:[point,point]};
   if(tool==='text'){
     anchor=item;
@@ -142,7 +149,7 @@ function startTool(e){
     input.style.left=Math.max(0,Math.min(e.offsetX,canvas.clientWidth-input.offsetWidth))+'px';
     input.style.top=Math.min(e.offsetY,canvas.clientHeight-42)+'px';
     input.focus({preventScroll:true});
-  }else if(tool==='horizontal'||tool==='vertical')saveShape(item);
+  }else if(tool==='horizontal'||tool==='vertical'||tool==='label')saveShape(item);
   else{
     canvas.setPointerCapture(e.pointerId);
     draft=item;
@@ -158,7 +165,8 @@ function moveTool(e){
     item.points=next;queueDraw();return true;
   }
   if(!draft)return false;
-  if(draft.type==='pen')draft.points.push(chartPoint(e));
+  if(thirdPoint)draft.points[2]=chartPoint(e);
+  else if(draft.type==='pen')draft.points.push(chartPoint(e));
   else draft.points[1]=chartPoint(e);
   draw();
   return true;
@@ -166,12 +174,14 @@ function moveTool(e){
 function endTool(e){
   if(shapeDrag){moveTool(e);if(JSON.stringify(shapeDrag.original)!==JSON.stringify(selectedItem().points)){undoHistory.push(shapeDrag.before);redoShapes=[]}shapeDrag=null;refresh();return true}
   if(!draft)return false;
+  if(thirdPoint)return true;
   moveTool(e);
   const [[x,a],[z,b]]=draft.points;
   if((draft.type==='long'&&b>=a)||(draft.type==='short'&&b<=a)){
     say('Stop მიუთითე Entry-ის სწორ მხარეს');
     cancelTool();
-  }else if(draft.type==='pen'||x!==z||a!==b)saveShape(draft);
+  }else if(['channel','measured'].includes(draft.type)&&(x!==z||a!==b)){thirdPoint=true;draft.points[2]=draft.points[1].slice();say('მონიშნე მესამე წერტილი');draw()}
+  else if(draft.type==='pen'||x!==z||a!==b)saveShape(draft);
   else cancelTool();
   return true;
 }
@@ -200,6 +210,11 @@ function renderTools(ctx,xAt,y,w,h){
       ctx.stroke();
     }
     if(item.type==='text')ctx.fillText(item.text,x,u);
+    else if(item.type==='label'){ctx.fillText(a.toFixed(2),x+7,u-5);segment(x-4,u,x+4,u);segment(x,u-4,x,u+4);}
+    else if(item.type==='dateRange'){segment(x,Math.min(u,v),z,Math.min(u,v));segment(x,u-12,x,u+12);segment(z,u-12,z,u+12);ctx.fillText(Math.round(Math.abs(j-i))+' bars',Math.min(x,z)+3,u-6);}
+    else if(item.type==='measured'||item.type==='channel'){
+      segment(x,u,z,v);if(points[2]){const [k,c]=points[2],q=xAt(k),r=y(c);if(item.type==='channel')segment(q,r,q+z-x,r+v-u);else{const target=c+b-a;segment(q,r,q+z-x,y(target));ctx.fillText('MM '+target.toFixed(2),q+z-x,y(target)-5)}}
+    }
     else if(item.type==='horizontal')segment(0,u,w,u);
     else if(item.type==='vertical')segment(x,0,x,h-18);
     else if(item.type==='ray'){const right=z>=x?w-65:0;segment(x,u,right,z===x?v:u+(v-u)*(right-x)/(z-x));}
