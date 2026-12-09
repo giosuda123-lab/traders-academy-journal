@@ -176,9 +176,10 @@ $('speed').onchange=()=>{if(timer){pause();$('play').click()}};
 $('step').onclick=()=>{pause();advance()};
 $('reset').onclick=()=>{
   pause();
-  if(confirm('ამ სესიის შედეგები გასუფთავდეს?')){
-    localStorage.removeItem(key);
-    openSession();
+  if(confirm('დაიწყოს ახალი სავარჯიშო? არსებული ცდა შეინახება არქივში.')){
+    try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
+    state={index:0,minute:0,shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
+    resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';loadLimits();refresh();
   }
 };
 $('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
@@ -253,6 +254,8 @@ $('exit').onclick=()=>{
   refresh();
 };
 function refresh(){
+  const quote=revealed().at(-1);
+  if(quote&&sessionGuard(state,quote.c,quote.rows.at(-1)[0])){pause();say(state.guardLocked)}
   state.replayMinute=bars[state.index]?.rows[state.minute]?.[0]??null;
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
