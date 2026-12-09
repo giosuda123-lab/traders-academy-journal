@@ -181,6 +181,12 @@ function buildDayIndex(days){
 }
 function matchDay(d,f){
  const b=d.bars;
+ if(f.extreme&&f.extreme!=='any'){
+  if(!d.full)return false;
+  const hi=Math.max(...b.map(x=>x.h)),lo=Math.min(...b.map(x=>x.l));
+  const highEarly=b.findIndex(x=>x.h===hi)<f.extremeWindow,lowEarly=b.findIndex(x=>x.l===lo)<f.extremeWindow;
+  if(f.extreme==='high'&&!highEarly||f.extreme==='low'&&!lowEarly||f.extreme==='either'&&!highEarly&&!lowEarly)return false;
+ }
  if(f.gap!=='any'){
   if(d.gap===null)return false;
   if(f.gap==='up'&&!(d.gap>0&&d.gap>=f.minGap))return false;
@@ -190,8 +196,8 @@ function matchDay(d,f){
   if(f.gap==='inside'&&!(d.open>=d.prevLow&&d.open<=d.prevHigh&&Math.abs(d.gap)>=f.minGap))return false;
  }
  if(f.first!=='any'||f.direction!=='any'||f.minDirectional>0){
-  const opening=b.slice(0,f.window);
-  if(opening.length!==f.window||!opening.every((x,i)=>x.complete&&x.t===570+5*i))return false;
+  const length=f.direction==='any'?1:f.window,opening=b.slice(0,length);
+  if(opening.length!==length||!opening.every((x,i)=>x.complete&&x.t===570+5*i))return false;
   const dir=(x,s)=>s==='bull'?x.c>x.o:x.c<x.o;
   const strong=x=>x.h>x.l&&Math.abs(x.c-x.o)/(x.h-x.l)>f.body/100;
   if(f.first!=='any'&&!dir(opening[0],f.first))return false;
