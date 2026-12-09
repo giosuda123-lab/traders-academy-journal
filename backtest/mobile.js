@@ -7,7 +7,7 @@ function mobilePinchView(base,now,available,left,right){
  return {count,offset,vertical:base.vertical+now.centerY-base.centerY};
 }
 function setupMobileWorkspace(){
- const media=matchMedia('(max-width: 900px) and (pointer: coarse), (max-width: 760px)');
+ const media=matchMedia('(max-width: 900px) and (pointer: coarse), (max-width: 760px), (max-width: 1100px) and (max-height: 600px) and (pointer: coarse)');
  const root=$('workspace'),nav=root.querySelector('nav'),menu=$('mobileMenu'),drawings=$('mobileDrawings'),ticket=$('ticketPanel');
  let mobile=false,prior=null,crosshair=false;
  const closeMenu=()=>{if(menu.open)menu.close()};
@@ -61,7 +61,7 @@ function setupMobileWorkspace(){
  canvas.onpointerdown=e=>{
   if(e.pointerType!=='touch'||!mobile)return original.down(e);
   if(!state||!scale||root.inert)return;
-  if(touches.size&&(!first||tool!=='pan'||shapeDrag||drag?.handle))return;
+  if(touches.size&&(!first||tool!=='pan'||shapeDrag||drag?.handle||held))return;
   touches.set(e.pointerId,xy(e));clearHold();
   if(touches.size===2&&tool==='pan'&&!shapeDrag&&!drag?.handle){
    pause();drag=null;cursor=null;inspecting=false;pinch={...pair(),count,offset,vertical};for(const id of touches.keys())canvas.setPointerCapture(id);return;
