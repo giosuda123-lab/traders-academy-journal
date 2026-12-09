@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=12');
+const worker=new Worker('engine.js?v=14');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -41,28 +41,11 @@ async function init(){
   userKey='replay:'+user.id;
   setupIndicators();
   TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
-  const request=indexedDB.open('academy-es',1);
-  request.onupgradeneeded=()=>request.result.createObjectStore('files');
-  request.onsuccess=()=>{
-    db=request.result;
-    const read=db.transaction('files').objectStore('files').get(userKey);
-    read.onsuccess=()=>{
-      $('file').disabled=false;
-      if(read.result)load(read.result);
-      else say('აირჩიე წუთიანი ფაილი');
-    };
-  };
-  request.onerror=()=>say('ბრაუზერის საცავი მიუწვდომელია');
+  db=await historyDB();
+  await openSharedHistory();
 }
-function load(file){
-  pause();
-  source=file;
-  $('workspace').hidden=true;
-  $('file').disabled=true;
-  say('მონაცემები მუშავდება…');
-  worker.postMessage(file);
-}
-$('file').onchange=e=>{if(e.target.files.length)load(e.target.files[0])};
+$('historyRetry').onclick=()=>openSharedHistory(true);
+worker.onerror=()=>historyFail('ისტორიის დამუშავების შეცდომა · განაახლე გვერდი');
 worker.onmessage=({data})=>{
   if(data.history){
     if(data.version!==version)return;
@@ -72,17 +55,15 @@ worker.onmessage=({data})=>{
     draw();
     return;
   }
-  if(data.error){say(data.error);$('file').disabled=false;return}
+  if(data.error){if(data.attempt!=null)historyWorkerError(data);else say(data.error);return}
   if(data.dates){
-    const write=db.transaction('files','readwrite').objectStore('files').put(source,userKey);
-    write.onerror=()=>say('ფაილი ვერ შეინახა');
-    $('file').disabled=false;
+    if(!historyParsed(data))return;
     $('date').replaceChildren(...data.dates.map(d=>new Option(d,d)));
     const saved=JSON.parse(localStorage.getItem(userKey)||'{}');
-    $('date').value=data.dates.includes(saved.date)?saved.date:data.dates[0];
+    $('date').value=data.dates.includes(saved.date)?saved.date:data.dates.find(d=>data.rthDates.includes(d))||data.dates[0];
     $('session').value=saved.session||'RTH';
     $('frame').value=saved.frame||'5';
-    say(data.dates.length+' დღე · ET');
+    historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
     requestDay();
   }else if(data.date===$('date').value){
     rows=data.rows;
