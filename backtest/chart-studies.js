@@ -41,10 +41,15 @@ function drawStudyLevels(ctx,xAt,y,w,h,s){
  ctx.save();ctx.beginPath();ctx.rect(left,0,right-left,h-18);ctx.clip();ctx.font='10px system-ui';ctx.lineWidth=1;
  for(const l of levels){
   const yy=y(l.price);if(yy<12||yy>h-24)continue;
-  const idx=bars.findIndex(b=>b.t+frame>l.minute);
-  // Levels begin at their availability time, never on a previous session.
-  if(idx<0||idx>state.index)continue;
-  const xx=Math.max(left,xAt(idx)-scale.dx/2);if(xx>=right)continue;
+  const cutoff=bars[state.index]?.rows[state.minute]?.[0];
+  // OR levels become available exactly at the close, even before the next bar is revealed.
+  if(l.minute===570?cutoff<570:l.minute>cutoff+1)continue;
+  const idx=bars.findIndex(b=>b.t<=l.minute&&b.t+frame>l.minute);
+  let anchor;
+  if(idx>=0&&idx<=state.index)anchor=xAt(idx)-scale.dx/2+(l.minute-bars[idx].t)/frame*scale.dx;
+  else if(l.minute===bars[state.index]?.t+frame)anchor=xAt(state.index)+scale.dx/2;
+  else continue;
+  const xx=Math.max(left,anchor);if(xx>=right)continue;
   ctx.strokeStyle=l.color;ctx.globalAlpha=.8;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
   labels.push({...l,yy});
  }
