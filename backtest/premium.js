@@ -10,9 +10,16 @@ function getTicket(side){
  let qty=$('qty').valueAsNumber;
  const cap=$('maxContracts').valueAsNumber;
  const riskMode=$('sizeMode').value,slUnit=$('slUnit').value,tpUnit=$('tpUnit').value;
+ const position=state?.position;
  const sl=$('risk').valueAsNumber,tp=$('reward').valueAsNumber,v=valuePerPoint(symbol);
  const validMoney=Number.isFinite(fee)&&fee>=0&&Number.isInteger(slippage)&&slippage>=0;
  if(!validMoney||!Number.isFinite(entry)||entry<=0||!Number.isInteger(cap)||cap<1)return {error:'Check price, fees and contract limit'};
+ if(position&&position.side!==side&&(kind==='Limit'||kind==='Market')&&riskMode==='qty'&&qty<=position.qty){
+  if(!Number.isInteger(qty)||qty<1||qty>cap||state.guardLocked)return {error:'Invalid closing quantity or session locked'};
+  const order={symbol:position.symbol,kind,side,qty,level,fee,slippage,risk:null,reward:null,tp2Points:0,tp1Qty:0,autoBE:0,trailing:0,...(kind==='Limit'?{reduceOnly:true}:{})};
+  return {order,closing:true,closePnL:signedPnl(position,entry,qty)};
+ }
+ if(position&&kind!=='Market')return {error:'Use an opposite Limit with quantity no greater than the open position'};
  if(riskMode!=='qty'&&(state?.position||!$('useSL').checked||slUnit==='usd'))return {error:'Risk sizing requires a new position and SL in price, points or ticks'};
  const convert=(n,unit,isStop)=>unit==='price'?(n-entry)*side*(isStop?-1:1):unit==='ticks'?n*.25:unit==='usd'?n/(qty*v):n;
  const risk=$('useSL').checked?convert(sl,slUnit,true):null;
@@ -50,6 +57,8 @@ function getTicket(side){
 }
 function updateTicket(){
  if(!state)return;
+ if(document.activeElement!==$('quickQty'))$('quickQty').value=$('qty').value;
+ $('quickQty').max=$('maxContracts').value;
  const out=$('riskPreview');
  const format=(side,name)=>{const x=getTicket(side);if(x.error)return name+' · '+x.error;const {loss,gain,rr,order}=x;if(x.closing)return name+' '+order.qty+' · estimated close '+signedMoney(x.closePnL);return name+' '+order.qty+' · SL '+(loss==null?'—':signedMoney(-loss))+' · TP '+(gain==null?'—':signedMoney(gain))+' · '+(rr==null?'—':rr.toFixed(2)+'R')+(x.note||'')};
  out.textContent=format(1,'BUY')+'\n'+format(-1,'SELL');
@@ -102,8 +111,8 @@ function renderTradeLabels(y,w,h){
    const controls=document.createElement('span');controls.className='trade-label-actions';el.append(controls);
    const add=(label,tip,action)=>{const b=document.createElement('button');b.textContent=label;b.title=tip;b.onclick=action;controls.append(b)};
    if(name==='entry'||name==='level'){
-     add('SL','Add / remove stop loss',()=>changeBracket('stop'));
-     add('TP','Add / remove take profit',()=>changeBracket('target'));
+     if(name==='entry'||!o?.reduceOnly){add('SL','Add / remove stop loss',()=>changeBracket('stop'));
+     add('TP','Add / remove take profit',()=>changeBracket('target'));}
      if(name==='entry'){add('BE','Move stop to net break-even',breakEven);add('½','Partial close using ticket quantity',()=>$('partial').click());}
      add('×',name==='entry'?'Close position':'Cancel pending order',()=>name==='entry'?$('exit').click():cancelPending());
    }else if(['stop','target','pendingSL','pendingTP','tp2'].includes(name)){add('×','Remove bracket',()=>{if(name==='tp2'){state.position.tp2=null;state.position.tp1Qty=0;refresh()}else changeBracket(['stop','pendingSL'].includes(name)?'stop':'target')});}
@@ -114,10 +123,10 @@ function renderTradeLabels(y,w,h){
    root.append(el);
   }
   const top=Math.min(h-25,Math.max(13,item.top,previous+22));previous=top;
-  el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(name)?'stop':['target','tp2','pendingTP'].includes(name)?'target':(p||o)?.side===-1?'sell':'entry';
+  el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(name)?'stop':['target','tp2','pendingTP'].includes(name)?'target':(name==='level'||name==='limit'?o:p||o)?.side===-1?'sell':'entry';
   const text=el.firstElementChild;
   if(name==='entry')text.textContent=referenceChart?p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last)):(p.side===1?'BUY ':'SELL ')+p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
-  else if(name==='level'||name==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(name==='limit'?'LIMIT':o.kind)+(o.triggered?' ✓':'');
+  else if(name==='level'||name==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(name==='limit'?'LIMIT':o.kind)+(o.reduceOnly?' · CLOSE':'')+(o.triggered?' ✓':'');
   else{
     const q=p?name==='target'&&Number.isFinite(p.tp2)?p.tp1Qty:name==='tp2'?p.qty-p.tp1Qty:p.qty:o.qty;
     const base=p||{...o,entry:o.kind==='Stop-Limit'?o.limit:o.level};
@@ -173,7 +182,7 @@ function setupPremium(){
  for(const id of ['qty','kind','symbol','level','limitPrice','risk','reward','fee','slippage','slUnit','tpUnit','sizeMode','riskBudget','useSL','useTP','maxContracts','tp2Points','tp1Qty','autoBE','trailing'])$(id).addEventListener('input',updateTicket);
  $('analytics').onclick=()=>{if(state)showAnalytics()};$('analyticsClose').onclick=()=>$('analyticsDialog').close();
  $('be').onclick=breakEven;$('cancelOrders').onclick=cancelPending;
- $('reverse').onclick=()=>{if(!state?.position||state.guardLocked)return;const p=state.position,last=currentQuote(),time=revealed().at(-1).rows.at(-1)[0];const order={...p,kind:'Market',qty:p.qty*2,side:-p.side,risk:p.risk,reward:p.reward};executeMarket(state,order,adversePrice(last,order.side,p.slippage),time);state.orderHistory.push({...order,status:'Filled',eventTime:time});refresh()};
+ $('reverse').onclick=()=>{if(!state?.position||state.guardLocked||state.order)return;const p=state.position,last=currentQuote(),time=revealed().at(-1).rows.at(-1)[0];const order={...p,kind:'Market',qty:p.qty*2,side:-p.side,risk:p.risk,reward:p.reward};executeMarket(state,order,adversePrice(last,order.side,p.slippage),time);state.orderHistory.push({...order,status:'Filled',eventTime:time});refresh()};
  const dateMove=delta=>{const select=$('date'),next=select.selectedIndex+delta;if(next>=0&&next<select.options.length){blindDay=false;select.classList.remove('blind');select.disabled=false;select.selectedIndex=next;requestDay()}};
  $('prevDay').onclick=()=>dateMove(-1);$('nextDay').onclick=()=>dateMove(1);
  $('randomDay').onclick=()=>{const select=$('date');if(!select.options.length)return;blindDay=true;select.classList.add('blind');select.disabled=true;select.selectedIndex=Math.floor(Math.random()*select.options.length);requestDay()};
