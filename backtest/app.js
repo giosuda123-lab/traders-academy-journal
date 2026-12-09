@@ -455,7 +455,7 @@ function draw(){
     ctx.fillText(n.toFixed(2),referenceChart?5:w-61,py+4);
   }
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
-  if(referenceChart&&state.position&&(drag?.handle||labelDrag)){
+  if(state.position&&(drag?.handle||labelDrag)){
     const p=state.position,entry=y(p.entry);
     for(const [level,color] of [[p.stop,'#e8a63a'],[p.target,'#26a69a']])if(Number.isFinite(level)){ctx.fillStyle=color;ctx.globalAlpha=.14;ctx.fillRect(plotLeft(),Math.min(entry,y(level)),plotRight(w)-plotLeft(),Math.abs(entry-y(level)));ctx.globalAlpha=1;}
   }
