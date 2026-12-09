@@ -161,11 +161,71 @@ function processMinute(state,[time,open,high,low,close]){
  if(!intraminute){excursion(p,high);excursion(p,low)}else p.excursionApprox=true;
  if(Number.isFinite(close)){excursion(p,close);updateProtection(p,close)}
 }
+function buildDayIndex(days){
+ const out={};let prev=null,ema=null,warm=0;
+ for(const date of Object.keys(days).sort()){
+  const rows=days[date].filter(r=>r[0]>=570&&r[0]<960);
+  if(!rows.length)continue;
+  const bars=barsFor(rows,5),seed=ema,ready=warm>=20;
+  for(const b of bars){
+   b.complete=b.rows.length===5&&b.rows.every((r,i)=>r[0]===b.t+i);
+   if(b.complete){ema=ema===null?b.c:ema+(b.c-ema)*2/21;warm++;b.ema20=ema;b.emaReady=warm>=20;}
+  }
+  const full=bars.length===78&&bars.every((b,i)=>b.complete&&b.t===570+i*5);
+  const open=bars[0]?.t===570&&rows[0][0]===570?bars[0].o:null;
+  const gap=prev&&prev.full&&open!==null?open-prev.close:null;
+  out[date]={date,bars,seed,ready,full,open,gap,prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null};
+  prev={full,close:bars.at(-1).c,high:Math.max(...bars.map(b=>b.h)),low:Math.min(...bars.map(b=>b.l))};
+ }
+ return out;
+}
+function matchDay(d,f){
+ const b=d.bars;
+ if(f.gap!=='any'){
+  if(d.gap===null)return false;
+  if(f.gap==='up'&&!(d.gap>0&&d.gap>=f.minGap))return false;
+  if(f.gap==='down'&&!(d.gap<0&&-d.gap>=f.minGap))return false;
+  if(f.gap==='aboveHigh'&&!(d.open>d.prevHigh&&d.open-d.prevHigh>=f.minGap))return false;
+  if(f.gap==='belowLow'&&!(d.open<d.prevLow&&d.prevLow-d.open>=f.minGap))return false;
+  if(f.gap==='inside'&&!(d.open>=d.prevLow&&d.open<=d.prevHigh&&Math.abs(d.gap)>=f.minGap))return false;
+ }
+ if(f.first!=='any'||f.direction!=='any'||f.minDirectional>0){
+  const opening=b.slice(0,f.window);
+  if(opening.length!==f.window||!opening.every((x,i)=>x.complete&&x.t===570+5*i))return false;
+  const dir=(x,s)=>s==='bull'?x.c>x.o:x.c<x.o;
+  const strong=x=>x.h>x.l&&Math.abs(x.c-x.o)/(x.h-x.l)>f.body/100;
+  if(f.first!=='any'&&!dir(opening[0],f.first))return false;
+  if(f.direction!=='any'){
+   const sides=f.direction==='either'?['bull','bear']:[f.direction];
+   if(!sides.some(side=>{
+    if(opening.filter(x=>dir(x,side)).length<f.minDirectional)return false;
+    if(f.run===0)return true;
+    for(let i=0;i<=opening.length-f.run;i++){const group=opening.slice(i,i+f.run);if(group.every(x=>dir(x,side))&&group.filter(strong).length>=f.strong)return true}
+    return false;
+   }))return false;
+  }
+ }
+ if(f.emaSide!=='any'){
+  let above=0,below=0,previous=null,found=false;
+  for(const x of b){
+   if(!x.complete||!x.emaReady||previous!==null&&x.t!==previous+5){above=below=0;if(f.emaFrom==='open')break}
+   if(!x.complete||!x.emaReady){previous=null;continue}
+   if(f.emaFrom==='open'&&previous===null&&x.t!==570)break;
+   above=x.l>x.ema20?above+1:0;below=x.h<x.ema20?below+1:0;previous=x.t;
+   const n=f.emaSide==='above'?above:f.emaSide==='below'?below:Math.max(above,below);
+   if(n>=f.emaRun){found=true;break}
+   if(f.emaFrom==='open'&&n===0)break;
+  }
+  if(!found)return false;
+ }
+ return true;
+}
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
-  let days;
+  let days,dayIndex;
   self.onmessage=async ({data})=>{
     try {
-      if (typeof data==='string') return self.postMessage({date:data,rows:days[data]});
+      if (typeof data==='string') return self.postMessage({date:data,rows:days[data],emaSeed:dayIndex[data]?.seed??null});
+      if(data.screener){const matches=Object.values(dayIndex).filter(d=>matchDay(d,data.filters)).map(d=>d.date);return self.postMessage({screener:true,id:data.id,matches,total:Object.keys(dayIndex).length});}
       if (data.history) {
         const dates=Object.keys(days);
         const end=dates.indexOf(data.before);
@@ -173,7 +233,8 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
         const history=[];
         for(const date of dates.slice(from,end)){
           const rows=data.session==='ETH'?days[date]:days[date].filter(([m])=>m>=570&&m<960);
-          for(const {t,o,h,l,c,v} of barsFor(rows,data.frame))history.push({date,t,o,h,l,c,v});
+          const indexed=data.session==='RTH'&&data.frame===5?dayIndex[date]?.bars:null;
+          for(const {t,o,h,l,c,v,ema20} of indexed||barsFor(rows,data.frame))history.push({date,t,o,h,l,c,v,ema20});
         }
         return self.postMessage({history,before:from?dates[from]:null,version:data.version});
       }
@@ -182,10 +243,10 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
       const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
       if(sha!==data.expectedSha)throw Error('ისტორიული მონაცემების SHA-256 არ ემთხვევა');
       const parsed=parseES(new TextDecoder().decode(bytes));
-      days=parsed.days;
+      days=parsed.days;dayIndex=buildDayIndex(days);
       const dates=Object.keys(days);
       self.postMessage({attempt:data.attempt,dates,rthDates:dates.filter(d=>days[d].some(r=>r[0]>=570&&r[0]<960)),duplicates:parsed.duplicates});
     }
-    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt}); }
+    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt,screener:data?.screener,id:data?.id}); }
   };
 }
