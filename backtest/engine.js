@@ -67,15 +67,23 @@ function newPosition(order,price,time){
 }
 function excursion(p,price){const n=(price-p.entry)*p.side;p.maePoints=Math.max(p.maePoints||0,-n);p.mfePoints=Math.max(p.mfePoints||0,n)}
 function cancelReduction(state,time,reason){
- if(state.order?.reduceOnly){state.orderHistory?.push({...state.order,status:'Cancelled',eventTime:time,reason});state.order=null;}
+ if(state.order?.reduceOnly||state.order?.addOnly){state.orderHistory?.push({...state.order,status:'Cancelled',eventTime:time,reason});state.order=null;}
 }
 function fillReduction(state,order,fill,time){
  const p=state.position;
  if(!p||p.side===order.side||p.symbol!==order.symbol){cancelReduction(state,time,'No matching position');return;}
  const qty=Math.min(p.qty,order.qty);
  state.order=null;
- closeTrade(state,fill.entry,time,'Limit exit',qty);
+ closeTrade(state,fill.entry,time,order.kind==='Stop'?'Stop exit':'Limit exit',qty);
  state.orderHistory?.push({...order,qty,requestedQty:order.qty,status:'Filled',fill:fill.entry,eventTime:time});
+}
+function fillAddition(state,order,fill,time){
+ const p=state.position;
+ if(!p||p.side!==order.side||p.symbol!==order.symbol){cancelReduction(state,time,'No matching position');return;}
+ state.order=null;
+ executeMarket(state,order,fill.entry,time);
+ state.position.excursionApprox=true;
+ state.orderHistory?.push({...order,status:'Filled',fill:fill.entry,eventTime:time});
 }
 function closeTrade(state,price,time,reason,quantity=state.position?.qty){
  const p=state.position;if(!p)return;
@@ -149,7 +157,7 @@ function sessionGuard(state,price,time){
  state.guardLocked=reason;return true;
 }
 function processMinute(state,[time,open,high,low,close]){
- let enteredOnLimit=false,intraminute=false,deferredReduction=null;const order=state.order;
+ let enteredOnLimit=false,intraminute=false,deferredReduction=null,deferredAddition=null;const order=state.order;
  if(order?.reduceOnly){
   const p=state.position;
   if(!p||p.side===order.side||p.symbol!==order.symbol)cancelReduction(state,time,'No matching position');
@@ -158,11 +166,31 @@ function processMinute(state,[time,open,high,low,close]){
    const stopHit=Number.isFinite(p.stop)&&(long?low<=p.stop:high>=p.stop);
    const stopGap=Number.isFinite(p.stop)&&(long?open<=p.stop:open>=p.stop);
    const targetFirst=Number.isFinite(p.target)&&(long?p.target<order.level&&high>=p.target:p.target>order.level&&low<=p.target);
-   if(fill){
+   if(fill&&order.kind==='Stop'){
+    // Stops on the same side of price: the nearer trigger is crossed first.
+    const protectiveFirst=stopHit&&(long?p.stop>=order.level:p.stop<=order.level);
+    if(!protectiveFirst&&!stopGap){fillReduction(state,order,fill,time);if(state.position&&!fill.gap){state.position.excursionApprox=true;intraminute=true;}}
+    else deferredReduction={order,fill};
+   }else if(fill){
     // Known open fills first unless the protective stop also gaps; otherwise use conservative stop priority.
     if(fill.gap&&!stopGap&&!(targetFirst&&(long?open>=p.target:open<=p.target)))fillReduction(state,order,fill,time);
     else if(!stopHit&&!targetFirst){fillReduction(state,order,fill,time);if(state.position){state.position.excursionApprox=true;intraminute=true;open=fill.entry;}}
     else deferredReduction={order,fill};
+   }
+  }
+ }else if(order?.addOnly){
+  const p=state.position;
+  if(!p||p.side!==order.side||p.symbol!==order.symbol)cancelReduction(state,time,'No matching position');
+  else{
+   const fill=pendingFill(order,open,high,low),long=p.side===1;
+   const stopHit=Number.isFinite(p.stop)&&(long?low<=p.stop:high>=p.stop);
+   const stopGap=Number.isFinite(p.stop)&&(long?open<=p.stop:open>=p.stop);
+   const targetGap=Number.isFinite(p.target)&&(long?open>=p.target:open<=p.target);
+   const targetFirst=Number.isFinite(p.target)&&(long?p.target<=order.level:p.target>=order.level)&&(long?high>=p.target:low<=p.target);
+   if(fill){
+    if(!stopGap&&!targetGap&&!targetFirst&&(fill.gap||!stopHit)){
+     fillAddition(state,order,fill,time);if(!fill.gap){intraminute=true;open=fill.entry;}
+    }else deferredAddition={order,fill};
    }
   }
  }else if(order){const fill=pendingFill(order,open,high,low);if(fill){
@@ -186,6 +214,7 @@ function processMinute(state,[time,open,high,low,close]){
  if(hitTarget&&!enteredOnLimit&&state.position&&!gapTarget){take(p.target);if(!state.position)return;p=state.position;}
  if(!intraminute){excursion(p,high);excursion(p,low)}else p.excursionApprox=true;
  if(deferredReduction&&state.order===deferredReduction.order&&state.position)fillReduction(state,deferredReduction.order,deferredReduction.fill,time);
+ if(deferredAddition&&state.order===deferredAddition.order&&state.position)fillAddition(state,deferredAddition.order,deferredAddition.fill,time);
  if(state.position&&Number.isFinite(close)){excursion(state.position,close);updateProtection(state.position,close)}
 }
 function weekMonday(date){const t=Date.parse(date),d=new Date(t).getUTCDay();return new Date(t-((d+6)%7)*86400000).toISOString().slice(0,10)}
