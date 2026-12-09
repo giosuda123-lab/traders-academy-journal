@@ -113,10 +113,10 @@ function renderTradeLabels(y,w,h){
    text.onpointercancel=()=>{if(labelDrag?.name===name){setBracketLevel(name,labelDrag.original);labelDrag=null;refresh()}};}
    root.append(el);
   }
-  const top=Math.min(h-25,Math.max(13,item.top,previous+25));previous=top;
-  el.style.top=top+'px';el.style.right='78px';el.dataset.kind=['stop','pendingSL'].includes(name)?'stop':['target','tp2','pendingTP'].includes(name)?'target':'entry';
+  const top=Math.min(h-25,Math.max(13,item.top,previous+22));previous=top;
+  el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(name)?'stop':['target','tp2','pendingTP'].includes(name)?'target':(p||o)?.side===-1?'sell':'entry';
   const text=el.firstElementChild;
-  if(name==='entry')text.textContent=(p.side===1?'BUY ':'SELL ')+p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
+  if(name==='entry')text.textContent=referenceChart?p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last)):(p.side===1?'BUY ':'SELL ')+p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
   else if(name==='level'||name==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(name==='limit'?'LIMIT':o.kind)+(o.triggered?' ✓':'');
   else{
     const q=p?name==='target'&&Number.isFinite(p.tp2)?p.tp1Qty:name==='tp2'?p.qty-p.tp1Qty:p.qty:o.qty;

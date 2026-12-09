@@ -57,7 +57,7 @@ function markers(ctx,xAt,y,w,h){
   if(!$('marks').checked)return;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0,0,w-62,h-18);
+  ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);
   ctx.clip();
   function point(m,price){
     return [xAt(bars.findIndex(b=>b.t===Math.floor(m/+$('frame').value)*+$('frame').value)),y(price)];
