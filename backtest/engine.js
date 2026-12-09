@@ -80,26 +80,39 @@ function executeMarket(state,order,price,time){
   closeTrade(state,price,time,'Market',closed);
   if(order.qty>closed)executeMarket(state,{...order,qty:order.qty-closed},price,time);
 }
+function adversePrice(price,side,ticks=0){return Math.round(price*4+side*Math.max(0,Math.floor(ticks||0)))/4}
+function pendingFill(order,open,high,low){
+ const side=order.side,stop=order.level,limit=order.kind==='Stop-Limit'?order.limit:order.level;
+ const gap=side===1?open>=stop:open<=stop,touch=side===1?high>=stop:low<=stop;
+ if(order.kind==='Stop-Limit'&&!order.triggered){
+  if(!gap&&!touch)return null;
+  order.triggered=true;
+  if(!gap)return null;
+ }
+ if(order.kind==='Stop')return gap||touch?{entry:adversePrice(gap?open:stop,side,order.slippage),limit:false,gap}:null;
+ if(order.kind==='Market')return {entry:adversePrice(open,side,order.slippage),limit:false,gap:true};
+ const lg=side===1?open<=limit:open>=limit,lt=side===1?low<=limit:high>=limit;
+ return lg||lt?{entry:lg?open:limit,limit:true,gap:lg}:null;
+}
 function processMinute(state,[time,open,high,low]) {
   let enteredOnLimit=false;
   const order=state.order;
   if (order) {
-    const up=(order.kind==='Stop')===(order.side===1);
-    const gap=up ? open>=order.level : open<=order.level;
-    if (order.kind==='Market' || gap || (up ? high>=order.level : low<=order.level)) {
-      const entry=order.kind==='Market'||gap ? open : order.level;
+    const fill=pendingFill(order,open,high,low);
+    if(fill){
+      const entry=fill.entry;
       state.position={...order,entry,start:time,stop:entry-order.side*order.risk,target:entry+order.side*order.reward};
       state.order=null;
-      enteredOnLimit=!gap && order.kind==='Limit';
-      if (!gap && order.kind!=='Market') open=entry;
+      enteredOnLimit=!fill.gap&&fill.limit;
+      if(!fill.gap)open=entry;
     }
   }
   const p=state.position;
   if (!p) return;
   const long=p.side===1;
-  if (long ? open<=p.stop : open>=p.stop) closeTrade(state,open,time,'SL');
+  if (long ? open<=p.stop : open>=p.stop) closeTrade(state,adversePrice(open,-p.side,p.slippage),time,'SL');
   else if (long ? open>=p.target : open<=p.target) closeTrade(state,open,time,'TP');
-  else if (long ? low<=p.stop : high>=p.stop) closeTrade(state,p.stop,time,'SL');
+  else if (long ? low<=p.stop : high>=p.stop) closeTrade(state,adversePrice(p.stop,-p.side,p.slippage),time,'SL');
   else if (!enteredOnLimit && (long ? high>=p.target : low<=p.target)) closeTrade(state,p.target,time,'TP');
 }
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
