@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=18');
+const worker=new Worker('engine.js?v=19');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -157,7 +157,7 @@ function advanceMinute(){
     state.order=null;
     if(state.position)closeTrade(state,adversePrice(bar.c,-state.position.side,state.position.slippage),bar.rows.at(-1)[0],'End');
   }
-  if(state.trades.length>closed)tab='history';
+  if(state.trades.length>closed)tab=state.position?'open':'history';
   else if(wasPending&&state.position)tab='open';
   if(offset>0)offset+=state.index-oldIndex;
   refresh();
@@ -222,7 +222,7 @@ $('chart').oncontextmenu=e=>{
  e.preventDefault();if(!scale||!state||finished())return;
  const menu=$('chartMenu'),price=scale.price(e.offsetY),last=revealed().at(-1).c;
  $('contextPrice').textContent=price.toFixed(2);
- for(const button of menu.querySelectorAll('[data-order-side]')){const side=+button.dataset.orderSide;const kind=(price-last)*side>0?'Stop':'Limit';button.textContent=(side===1?'Buy ':'Sell ')+kind;button.disabled=price===last||!!state.order||!!state.position;button.onclick=()=>{menu.hidden=true;$('kind').value=kind;$('kind').onchange();$('level').value=price;submit(side)}}
+ for(const button of menu.querySelectorAll('[data-order-side]')){const side=+button.dataset.orderSide;const kind=(price-last)*side>0?'Stop':'Limit';button.textContent=(side===1?'Buy ':'Sell ')+kind;button.disabled=price===last||!!state.order||!!(state.position&&(kind!=='Limit'||side===state.position.side));button.onclick=()=>{menu.hidden=true;if(state.position){$('sizeMode').value='qty';$('qty').value=$('quickQty').value;}$('kind').value=kind;$('kind').onchange();$('level').value=price;submit(side)}}
  menu.style.left=Math.max(0,Math.min(e.offsetX,canvas.clientWidth-180))+'px';menu.style.top=Math.max(0,Math.min(e.offsetY,canvas.clientHeight-135))+'px';menu.hidden=false;
 };
 $('contextClose').onclick=()=>$('chartMenu').hidden=true;
@@ -236,7 +236,7 @@ function submit(side){
   const ticket=getTicket(side);if(ticket.error)return say(ticket.error);
   const order=ticket.order,{level,qty,risk,reward,fee,limit,slippage,symbol}=order;
   const last=revealed().at(-1)?.c;
-  if(!Number.isFinite(last)||finished()||state.order||(state.position&&kind!=='Market'))return;
+  if(!Number.isFinite(last)||finished()||state.order||(state.position&&kind!=='Market'&&!order.reduceOnly))return;
 
   if(kind!=='Market'&&(!(level>0)||tick(level)!==level||(level-last)*side*(kind==='Limit'?-1:1)<=0))
     return say('ფასი არასწორია · შეცვალე დონე ან Stop / Limit');
@@ -260,7 +260,8 @@ function submit(side){
 }
 $('buy').onclick=()=>submit(1);
 $('sell').onclick=()=>submit(-1);
-function quickMarket(side){$('kind').value='Market';$('kind').onchange();submit(side)}
+function quickMarket(side){$('qty').value=$('quickQty').value;$('sizeMode').value='qty';$('kind').value='Market';$('kind').onchange();submit(side)}
+$('quickQty').oninput=()=>{$('qty').value=$('quickQty').value;$('sizeMode').value='qty';updateTicket()};
 $('quickBuy').onclick=()=>quickMarket(1);$('quickSell').onclick=()=>quickMarket(-1);
 $('exit').onclick=()=>{
   const b=revealed().at(-1);
@@ -282,7 +283,8 @@ function refresh(){
   $('step').disabled=$('play').disabled=finished()||!!state.guardLocked;
   $('quickBuy').disabled=$('quickSell').disabled=$('step').disabled||!!o;
   $('guardStatus').textContent=state.guardLocked||'';
-  $('buy').disabled=$('sell').disabled=!!o||!!(p&&$('kind').value!=='Market')||$('step').disabled;
+  const allowed=side=>!o&&!$('step').disabled&&(!p||$('kind').value==='Market'||($('kind').value==='Limit'&&p.side!==side));
+  $('buy').disabled=!allowed(1);$('sell').disabled=!allowed(-1);
   $('partial').disabled=!p;
   $('symbol').disabled=!!(p||o);
   $('exit').disabled=!p&&!o;
@@ -294,7 +296,7 @@ function refresh(){
   const balance=state.capital+net,unreal=p&&b?(b.c-p.entry)*p.side*p.qty*pointValue(p)-p.fee*p.qty:0;
   $('accountSummary').textContent='Balance '+money(balance)+' · Equity '+money(balance+unreal)+' · Realized '+money(net)+' · Open '+money(unreal);
   updateTicket();
-  $('be').disabled=$('reverse').disabled=!p||!!state.guardLocked;$('cancelOrders').disabled=!o;
+  $('be').disabled=!p||!!state.guardLocked;$('reverse').disabled=!p||!!o||!!state.guardLocked;$('cancelOrders').disabled=!o;
   updatePanel();
   draw();
 }
