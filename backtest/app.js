@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=11');
+const worker=new Worker('engine.js?v=12');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -109,7 +109,7 @@ function openSession(){
   state.shapes??=[];
   state.orderHistory??=[];
   state.capital??=10000;
-  $('capital').value=state.capital;
+  $('capital').value=state.capital;loadLimits();
   if(state.replayMinute==null){
     const oldBar=bars[Math.max(0,Math.min(bars.length-1,state.index||0))];
     state.replayMinute=oldBar?.rows[Math.max(0,Math.min(oldBar.rows.length-1,state.minute??oldBar.rows.length-1))]?.[0]??null;
@@ -135,7 +135,7 @@ function openSession(){
   $('level').value=revealed().at(-1)?.c??'';
   refresh();
 }
-$('date').onchange=()=>{blindDay=false;$('date').classList.remove('blind');requestDay()};
+$('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
 $('session').onchange=$('frame').onchange=openSession;
 function pause(){
   clearInterval(timer);
@@ -143,7 +143,7 @@ function pause(){
   $('play').textContent='▶ დაწყება';
 }
 function advance(){
-  if(finished())return pause();
+  if(finished()||state.guardLocked)return pause();
   const wasPending=!!state.order;
   const closed=state.trades.length;
   const oldIndex=state.index;
@@ -153,8 +153,9 @@ function advance(){
   }else state.minute++;
   const bar=bars[state.index];
   const stop=$('stride').value==='minute'?state.minute:bar.rows.length-1;
-  for(;state.minute<=stop;state.minute++)processMinute(state,bar.rows[state.minute]);
-  state.minute=stop;
+  for(;state.minute<=stop;state.minute++){const row=bar.rows[state.minute];if(!state.guardLocked)processMinute(state,row);if(sessionGuard(state,row[4],row[0])){pause();say(state.guardLocked);break}}
+  const actualStop=Math.min(state.minute,stop);
+  state.minute=actualStop;
   if(finished()){
     pause();
     if(state.order)state.orderHistory.push({...state.order,status:'Expired',eventTime:bar.rows.at(-1)[0]});
@@ -197,8 +198,8 @@ $('seek').onclick=()=>{
  if(!confirm('დაიწყოს ახალი Replay? მიმდინარე ცდა შეინახება ლოკალურ არქივად.'))return;
  pause();
  try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
- state={...replayCursor(bars,minute),shapes:[],trades:[],orderHistory:[],capital:state.capital};
- resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
+ state={...replayCursor(bars,minute),shapes:[],trades:[],orderHistory:[],capital:state.capital,limits:{...state.limits}};
+ loadLimits();resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
 };
 $('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';};
 $('chart').oncontextmenu=e=>{
@@ -237,6 +238,7 @@ function submit(side){
     tab='pending';
     say('ორდერი მიღებულია');
   }
+  const b=revealed().at(-1);if(b&&sessionGuard(state,b.c,b.rows.at(-1)[0]))say(state.guardLocked);
   refresh();
 }
 $('buy').onclick=()=>submit(1);
@@ -258,7 +260,9 @@ function refresh(){
   $('replayClock').textContent=$('clock').textContent;
   $('quickBuy').disabled=$('quickSell').disabled=!!o||finished();
   $('quickBuy').textContent=b?'Buy '+b.c.toFixed(2):'Buy · Market';$('quickSell').textContent=b?'Sell '+b.c.toFixed(2):'Sell · Market';
-  $('step').disabled=$('play').disabled=finished();
+  $('step').disabled=$('play').disabled=finished()||!!state.guardLocked;
+  $('quickBuy').disabled=$('quickSell').disabled=$('step').disabled||!!o;
+  $('guardStatus').textContent=state.guardLocked||'';
   $('buy').disabled=$('sell').disabled=!!o||!!(p&&$('kind').value!=='Market')||$('step').disabled;
   $('partial').disabled=!p;
   $('symbol').disabled=!!(p||o);
@@ -271,7 +275,7 @@ function refresh(){
   const balance=state.capital+net,unreal=p&&b?(b.c-p.entry)*p.side*p.qty*pointValue(p)-p.fee*p.qty:0;
   $('accountSummary').textContent='Balance '+money(balance)+' · Equity '+money(balance+unreal)+' · Realized '+money(net)+' · Open '+money(unreal);
   updateTicket();
-  $('be').disabled=$('reverse').disabled=!p;$('cancelOrders').disabled=!o;
+  $('be').disabled=$('reverse').disabled=!p||!!state.guardLocked;$('cancelOrders').disabled=!o;
   updatePanel();
   draw();
 }
