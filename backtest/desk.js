@@ -53,7 +53,7 @@ function setTab(name){
   tab=name;
   updatePanel();
 }
-function markerOffset(dx,side){return side*(Math.max(1,dx*.66)/2+Math.min(5,Math.max(1,dx*.12)));}
+function markerOffset(dx,side){return side*(Math.max(1,dx*.66)/2+Math.min(3,dx*.06));}
 function markers(ctx,xAt,y,w,h){
  if(!$('marks').checked)return;
  ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
@@ -64,10 +64,10 @@ function markers(ctx,xAt,y,w,h){
   return {i,x:xAt(i),v:y(price),side};
  }
  function arrow(p){
-  if(!p||dx<4)return;
+  if(!p||dx<8)return;
   // Left of candle for buy, right for sell; point toward execution price, never over its body/wick.
   const direction=p.side===1?-1:1,tip=p.x+markerOffset(dx,direction);
-  const size=Math.min(7,Math.max(2,dx*.22));
+  const size=Math.min(7,dx*.25);
   ctx.globalAlpha=hover===p.i?.14:.88;ctx.fillStyle=p.side===1?'#3286fa':'#f35368';
   ctx.beginPath();ctx.moveTo(tip,p.v);ctx.lineTo(tip+direction*size,p.v-size*.65);ctx.lineTo(tip+direction*size,p.v+size*.65);ctx.closePath();ctx.fill();
   ctx.globalAlpha=1;
