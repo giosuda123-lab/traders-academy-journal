@@ -79,6 +79,17 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
   self.onmessage=async ({data})=>{
     try {
       if (typeof data==='string') return self.postMessage({date:data,rows:days[data]});
+      if (data.history) {
+        const dates=Object.keys(days);
+        const end=dates.indexOf(data.before);
+        const from=Math.max(0,end-12);
+        const history=[];
+        for(const date of dates.slice(from,end)){
+          const rows=data.session==='ETH'?days[date]:days[date].filter(([m])=>m>=570&&m<960);
+          for(const {t,o,h,l,c,v} of barsFor(rows,data.frame))history.push({date,t,o,h,l,c,v});
+        }
+        return self.postMessage({history,before:from?dates[from]:null,version:data.version});
+      }
       const parsed=parseES(await data.text());
       days=parsed.days;
       self.postMessage({dates:Object.keys(days),duplicates:parsed.duplicates});

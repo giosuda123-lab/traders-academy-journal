@@ -17,18 +17,39 @@ aside label{display:flex;align-items:center;justify-content:space-between;color:
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}p{margin:0;line-height:1.6}small,details,#message{color:#adb7c4}footer{justify-content:space-between}details{padding:12px;line-height:1.8}
 #log{max-height:200px;overflow:auto;padding:0 14px}#quote{position:absolute;left:12px;top:8px;pointer-events:none;font:12px monospace;background:#101318cc}
 @media(max-width:760px){main{display:block}canvas{height:53dvh;min-height:310px}aside{grid-template-columns:1fr 1fr;padding:8px;gap:7px}aside label{display:grid}aside input,aside select{width:100%}aside p,.pair,aside small{grid-column:1/-1}nav{gap:4px;padding:6px}button,select{font-size:13px}}
+
+:root{--bg:#101318;--panel:#171c24;--control:#202631;--edge:#303640;--ink:#eef0f4;--muted:#adb7c4;--accent:#efd08b;--grid:#222a35;--axis:#94a2b6;color-scheme:dark}
+:root[data-theme=light]{--bg:#fff;--panel:#f5f7fa;--control:#fff;--edge:#dbe1e8;--ink:#182137;--muted:#526079;--accent:#825715;--grid:#e9edf2;--axis:#536078;color-scheme:light}
+body,#quote{background:var(--bg);color:var(--ink)}
+header,nav,aside,footer,#tools{background:var(--panel);border-color:var(--edge)}
+a,strong{color:var(--accent)}
+button:not(.gold),select,input,label[for]{background:var(--control);border-color:var(--edge)}
+small,details,#message,aside label{color:var(--muted)}
+#buy,#sell{color:white}
+main{grid-template-columns:124px minmax(0,1fr) 252px}
+#tools{display:flex;flex-direction:column;gap:3px;padding:5px;border-right:1px solid var(--edge)}
+#tools button{text-align:left;font-size:12px;padding:6px;min-height:32px}
+#tools button[aria-pressed=true]{background:#e9c37b;color:#17191b}
+#tools input{width:100%}#quote{max-width:100%;font-size:11px}
+#note{position:absolute;z-index:3;width:min(220px,95%);border-color:#c49246}
+#chart{height:max(510px,calc(100dvh - 191px))}
+#tools button:hover,nav button:hover{border-color:var(--accent)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr) 218px}#tools{grid-column:1/-1;flex-direction:row;overflow-x:auto}#tools>*{flex:none;white-space:nowrap}#tools input{width:42px}}
+@media(max-width:760px){main{display:block}#chart{height:54dvh}#quote{font-size:10px}header{padding:6px}}
 </style>
-<header><a href="/swing/">← სავარჯიშოები</a><strong>ES / REPLAY</strong><span id="message">ავტორიზაცია…</span><label for="file">CSV-ის არჩევა</label><input type="file" id="file" accept=".csv" hidden disabled></header>
+<header><a href="/swing/">← სავარჯიშოები</a><strong>ES / REPLAY</strong><select id="theme" aria-label="თემა"><option value="dark">☾ მუქი</option><option value="light">☀ ღია</option></select><span id="message">ავტორიზაცია…</span><label for="file">CSV-ის არჩევა</label><input type="file" id="file" accept=".csv" hidden disabled></header>
 <div id="workspace" hidden>
 <nav>
 <select id="date" aria-label="თარიღი"></select>
 <select id="session" aria-label="სესია"><option>RTH</option><option>ETH</option></select>
 <select id="frame" aria-label="ინტერვალი"><option value="1">1 წთ</option><option selected value="5">5 წთ</option><option value="10">10 წთ</option><option value="15">15 წთ</option><option value="30">30 წთ</option></select>
+<label>ბიჯი <select id="stride"><option value="minute">1 წუთი</option><option value="bar">სანთელი</option></select></label>
+<label><input type="checkbox" id="ema" style="min-height:0"> EMA 20</label>
 <button id="play" class="gold">▶ დაწყება</button><button id="step">შემდეგი →</button>
 <select id="speed" aria-label="სიჩქარე"><option value="1000">1×</option><option value="500">2×</option><option value="200">5×</option><option value="100">10×</option></select>
 <button id="fit">მორგება</button><button id="reset">თავიდან</button><button id="full">⛶ სრული ეკრანი</button>
 </nav>
-<main><article><canvas id="chart"></canvas><span id="quote"></span></article>
+<main><div id="tools" role="toolbar" aria-label="ხატვა"></div><article><input id="note" hidden placeholder="ტექსტი…" maxlength="200"><canvas id="chart"></canvas><span id="quote"></span></article>
 <aside>
 <strong>ES · სიმულაცია</strong><span id="clock"></span>
 <label>ორდერი<select id="kind"><option>Limit</option><option>Stop</option><option>Market</option></select></label>
@@ -41,12 +62,12 @@ aside label{display:flex;align-items:center;justify-content:space-between;color:
 <p id="position"></p><button id="exit">გაუქმება</button>
 <small>ფასი აირჩიე ჩარტზე. ორდერის, SL და TP ხაზები გადაადგილე მაუსით ან შეხებით.</small>
 </aside></main>
-<footer><span id="stats"></span><button id="export">გარიგებები ↓ CSV</button></footer><div id="log"></div>
+<footer><select id="panel" aria-label="სავაჭრო პანელი"><option value="history">გარიგებები</option><option value="open">პოზიცია</option><option value="pending">ორდერები</option></select><span id="stats"></span><button id="export">გარიგებები ↓ CSV</button></footer><div id="log"></div><p id="summary" style="padding:0 14px" hidden></p>
 </div>
-<details open><summary>როგორ მუშაობს გადათამაშება</summary>
+<details><summary>როგორ მუშაობს გადათამაშება</summary>
 აირჩიე ES-ის 1-წუთიანი CSV სვეტებით datetime_et,open,high,low,close,volume. ფაილი და შედეგები ინახება ამ ბრაუზერში. დრო ნიუ-იორკისაა. RTH 09:30–16:00, ETH წინა დღის 18:00–17:00. გამოიყენება ფაილში არსებული წუთები, არდადეგების ცალკე კალენდრის გარეშე. სხვა სესია, დღე და ინტერვალი ცალკე სავარჯიშოა.<br>
-პირველი სანთელი უკვე გახსნილია. ორდერი მოქმედებს შემდეგი წუთიდან. Market სრულდება გახსნის ფასით. Stop და Limit გეპისას სრულდება გახსნის ფასით. ერთი წუთის ფარგლებში შეხებისას ჯერ SL მოწმდება, შესვლის წუთის ჩათვლით. წუთის შიგნით გააქტიურებული Limit-ისთვის TP შემდეგი წუთიდან მოწმდება. ბოლო ხელმისაწვდომ წუთზე პოზიცია იხურება. ES-ის 1 პუნქტი = $50. ხარჯი ორივე მხარის ჯამია. სლიპეჯი ცალკე არ ითვლება. ბორბალი ცვლის მასშტაბს, გაწევა აჩვენებს ისტორიას.
+გადათამაშება პირველი ხელმისაწვდომი წუთით იწყება. წინა დღეებისთვის ჩარტი მარჯვნივ გაწიე. ორდერი მოქმედებს შემდეგი წუთიდან. Market სრულდება გახსნის ფასით. Stop და Limit გეპისას სრულდება გახსნის ფასით. ერთი წუთის ფარგლებში შეხებისას ჯერ SL მოწმდება, შესვლის წუთის ჩათვლით. წუთის შიგნით გააქტიურებული Limit-ისთვის TP შემდეგი წუთიდან მოწმდება. ბოლო ხელმისაწვდომ წუთზე პოზიცია იხურება. ES-ის 1 პუნქტი = $50. ხარჯი ორივე მხარის ჯამია. სლიპეჯი ცალკე არ ითვლება. ბორბალი ცვლის მასშტაბს, გაწევა აჩვენებს ისტორიას.
 </details>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/site.js"></script>
-<script src="engine.js"></script><script src="app.js"></script>
+<script src="engine.js?v=2"></script><script src="tools.js"></script><script src="app.js?v=2"></script>
 </html>
