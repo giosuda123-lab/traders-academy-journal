@@ -1,0 +1,88 @@
+'use strict';
+function parseES(text) {
+  const days = {};
+  let previous = '', key, lastDate, tomorrow;
+  let duplicates = 0, skipped = 0;
+  const lines = text.trim().split('\n');
+  if (!lines.shift().trim().startsWith('datetime_et,open,high,low,close,volume')) throw Error('საჭიროა datetime_et,open,high,low,close,volume');
+  for (const line of lines) {
+    const [stamp,...values] = line.split(',');
+    const date = stamp.slice(0,10);
+    const minute = Number(stamp.slice(11,13))*60 + Number(stamp.slice(14,16));
+    const [o,h,l,c,v] = values.map(Number);
+    if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(stamp) || stamp < previous ||
+        ![o,h,l,c,v].every(Number.isFinite) || l>Math.min(o,c) || h<Math.max(o,c) || l<=0 || minute>=1440) {
+      throw Error('შეამოწმე CSV · '+stamp);
+    }
+    if (minute>=1020 && minute<1080) { skipped++; continue; }
+    if (lastDate!==date) {
+      lastDate=date;
+      tomorrow=new Date(Date.parse(date)+86400000).toISOString().slice(0,10);
+    }
+    key=minute>=1080 ? tomorrow : date;
+    const day=days[key] ||= [];
+    if (stamp===previous) { day.pop(); duplicates++; }
+    day.push([minute>=1080 ? minute-1440 : minute,o,h,l,c,v]);
+    previous=stamp;
+  }
+  if (!key) throw Error('ცარიელი ფაილი');
+  return {days,duplicates,skipped};
+}
+function barsFor(rows,frame) {
+  const bars=[];
+  for (const row of rows) {
+    const [m,o,h,l,c,v]=row;
+    const t=Math.floor(m/frame)*frame;
+    let b=bars.at(-1);
+    if (!b || b.t!==t) {
+      b={t,o,h,l,c,v:0,rows:[]};
+      bars.push(b);
+    }
+    b.h=Math.max(b.h,h);
+    b.l=Math.min(b.l,l);
+    b.c=c;
+    b.v+=v;
+    b.rows.push(row);
+  }
+  return bars;
+}
+function closeTrade(state,price,time,reason) {
+  const p=state.position;
+  const net=(price-p.entry)*p.side*p.qty*50-p.fee*p.qty;
+  state.trades.push({...p,price,time,reason,net});
+  state.position=null;
+}
+function processMinute(state,[time,open,high,low]) {
+  let enteredOnLimit=false;
+  const order=state.order;
+  if (order) {
+    const up=(order.kind==='Stop')===(order.side===1);
+    const gap=up ? open>=order.level : open<=order.level;
+    if (order.kind==='Market' || gap || (up ? high>=order.level : low<=order.level)) {
+      const entry=order.kind==='Market'||gap ? open : order.level;
+      state.position={...order,entry,start:time,stop:entry-order.side*order.risk,target:entry+order.side*order.reward};
+      state.order=null;
+      enteredOnLimit=!gap && order.kind==='Limit';
+      if (!gap && order.kind!=='Market') open=entry;
+    }
+  }
+  const p=state.position;
+  if (!p) return;
+  const long=p.side===1;
+  if (long ? open<=p.stop : open>=p.stop) closeTrade(state,open,time,'SL');
+  else if (long ? open>=p.target : open<=p.target) closeTrade(state,open,time,'TP');
+  else if (long ? low<=p.stop : high>=p.stop) closeTrade(state,p.stop,time,'SL');
+  else if (!enteredOnLimit && (long ? high>=p.target : low<=p.target)) closeTrade(state,p.target,time,'TP');
+}
+if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
+  let days;
+  self.onmessage=async ({data})=>{
+    try {
+      if (typeof data==='string') return self.postMessage({date:data,rows:days[data]});
+      const parsed=parseES(await data.text());
+      days=parsed.days;
+      self.postMessage({dates:Object.keys(days),duplicates:parsed.duplicates});
+    }
+    catch(error) { self.postMessage({error:error.message}); }
+  };
+}
