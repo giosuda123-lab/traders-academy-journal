@@ -405,6 +405,7 @@ function draw(){
   for(const [name,n] of Object.entries(levels)){
     mark(({entry:'Entry',stop:'SL',target:'TP',level:o?.triggered?'Triggered':o?.kind,limit:'Limit'})[name],n,name==='stop'?'#ff7883':name==='target'?'#45d4ac':'#e9c37b');
   }
+  scale.xAt=xAt;
   scale.indexAt=x=>Math.round(x/dx-.6+start-origin);
   const frame=+$('frame').value,date=$('date').value,known=[...past,...revealed()];
   const firstStamp=barStamp(known[0].date||date,known[0].t);
@@ -482,11 +483,12 @@ canvas.onpointerup=e=>{
   cursor=null;
   refresh();
 };
-canvas.onpointercancel=()=>{cancelTool();drag=cursor=null;refresh()};
+canvas.onpointercancel=()=>{if(shapeDrag&&selectedItem())selectedItem().points=shapeDrag.original;clearSelection();chooseTool('pan');cancelTool();drag=cursor=null;refresh()};
 canvas.onpointerleave=()=>{cursor=null;draw()};
 window.addEventListener('keydown',e=>{
   if(!state||e.target.closest('input,select,textarea')||$('workspace').inert)return;
-  if(e.key==='Escape')cancelTool();
+  if(e.key==='Escape'){cancelTool();clearSelection();chooseTool('pan');draw()}
+  if(e.key==='Delete'&&selectedItem())$('deleteShape').click();
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
