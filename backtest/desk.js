@@ -19,9 +19,9 @@ function updatePanel(){
   const {position:p,order:o,trades}=state;
   for(const button of document.querySelectorAll('[data-tab]')){
     button.setAttribute('aria-pressed',button.dataset.tab===tab);
-    button.querySelector('b').textContent=({open:+!!p,pending:+!!o,history:trades.length})[button.dataset.tab];
+    button.querySelector('b').textContent=({open:+!!p,pending:+!!o,history:trades.length,orders:state.orderHistory?.length||0})[button.dataset.tab];
   }
-  const items=tab==='open'?(p?[p]:[]):tab==='pending'?(o?[o]:[]):trades.slice().reverse();
+  const items=tab==='open'?(p?[p]:[]):tab==='pending'?(o?[o]:[]):tab==='orders'?(state.orderHistory||[]).slice().reverse():trades.slice().reverse();
   const table=$('ledger');
   const stamp=[key,tab,trades.length,$('zone').value].join('|');
   if(tab==='history'&&table.dataset.stamp===stamp&&table.lastTrade===trades.at(-1))return;
@@ -36,7 +36,7 @@ function updatePanel(){
     const fields=[contract(item),item.side===1?'Buy':'Sell',item.qty,item.kind,
       item.start==null?'—':localStamp(item.start),price.toFixed(2),
       item.stop??price-item.side*item.risk,item.target??price+item.side*item.reward,
-      item.time==null?'—':localStamp(item.time),item.price??last,item.reason||'—',net==null?'—':money(net)];
+      (item.time??item.eventTime)==null?'—':localStamp(item.time??item.eventTime),item.price??item.fill??last,item.status||item.reason||'—',net==null?'—':money(net)];
     fields.forEach((value,i)=>{
       const cell=row.insertCell();
       cell.textContent=value;
@@ -47,7 +47,7 @@ function updatePanel(){
   table.tBodies[0].replaceChildren(body);
   table.hidden=!items.length;
   $('empty').hidden=!!items.length;
-  $('empty').textContent={open:'ღია პოზიცია არ არის',pending:'მომლოდინე ორდერი არ არის',history:'დასრულებული გარიგებები აქ გამოჩნდება'}[tab];
+  $('empty').textContent={open:'ღია პოზიცია არ არის',pending:'მომლოდინე ორდერი არ არის',history:'დასრულებული გარიგებები აქ გამოჩნდება',orders:'ორდერების ისტორია ცარიელია'}[tab];
 }
 function setTab(name){
   tab=name;
