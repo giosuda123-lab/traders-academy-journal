@@ -353,8 +353,9 @@ function draw(){
   const xAt=index=>plotLeft()+(index-start+origin+.6)*dx;
   const levels=bracketLevels();
   const p=state.position,o=state.order;
-  let low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
-  let high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
+  let low=Infinity,high=-Infinity;
+  for(const b of visible){low=Math.min(low,b.l);high=Math.max(high,b.h)}
+  for(const n of Object.values(levels)){low=Math.min(low,n);high=Math.max(high,n)}
   if(!autoScale){manualRange??={low,high};({low,high}=manualRange)}
   const pad=Math.max(2,(high-low)*.12);
   const unit=(h-54)/(high-low+2*pad)*zoomY;
@@ -376,9 +377,9 @@ function draw(){
   ctx.font='11px system-ui';
   ctx.fillStyle=axis;
   for(let i=1;i<9;i++){
-    const n=price(30+i*(h-54)/9);
-    if(!referenceChart)line(0,y(n),plotRight(w),y(n),grid);
-    ctx.fillText(n.toFixed(2),referenceChart?5:w-61,y(n)+4);
+    const py=30+i*(h-54)/9,n=price(py);
+    if(!referenceChart)line(0,py,plotRight(w),py,grid);
+    ctx.fillText(n.toFixed(2),referenceChart?5:w-61,py+4);
   }
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
   if(referenceChart&&state.position&&(drag?.handle||labelDrag)){
@@ -468,33 +469,40 @@ function draw(){
     ctx.setLineDash([]);
   }
 }
+function priceZoom(current,logDelta){ // Numerical safety only: prevent overflow/underflow in Canvas price transforms.
+ return Math.exp(Math.max(-14,Math.min(14,Math.log(current)+logDelta)));
+}
+function candleZoom(current,direction,available){const factor=direction>0?1.15:1/1.15;return Math.max(1,Math.min(Math.max(1,available),direction>0?Math.ceil(current*factor):Math.floor(current*factor)))}
 new ResizeObserver(draw).observe(canvas);
 canvas.onwheel=e=>{
   e.preventDefault();
   if(!scale)return;
   if(referenceChart?e.offsetX<plotLeft():e.offsetX>plotRight(canvas.clientWidth)){
     if(autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
-    zoomY=Math.max(.25,Math.min(8,zoomY*(e.deltaY>0?.88:1.12)));
+    zoomY=priceZoom(zoomY,e.deltaY>0?-Math.log(1.15):Math.log(1.15));
     draw();
     return;
   }
   const old=count;
-  count=Math.max(12,Math.min(300,Math.round(count*(e.deltaY>0?1.15:.87))));
+  // The maximum view is the dataset's available time span, not a fixed candle count.
+  const perDay=Math.ceil(($('session').value==='RTH'?390:1380)/+$('frame').value);
+  const available=Math.max(count,past.length+state.index+1,$('date').options.length*perDay);
+  count=candleZoom(count,e.deltaY,available);
   offset=limitOffset(offset+(old-count)*(1-(e.offsetX-plotLeft())/(plotRight(canvas.clientWidth)-plotLeft())));
   queueDraw();
 };
 function limitOffset(n){
-  return Math.max(-count+3,Math.min(Math.max(0,past.length+state.index-3),n));
+  return Math.max(-Math.max(0,count-1),Math.min(Math.max(0,past.length+state.index),n));
 }
 canvas.onpointerdown=e=>{
   if(e.button===2)return;
   $('chartMenu').hidden=true;
   if(!scale||drag)return;
-  if(startTool(e))return;
+  const axis=referenceChart?e.offsetX<plotLeft():e.offsetX>plotRight(canvas.clientWidth);
+  if(!axis&&startTool(e))return;
   pause();
   canvas.setPointerCapture(e.pointerId);
-  const handle=Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
-  const axis=!handle&&(referenceChart?e.offsetX<plotLeft():e.offsetX>plotRight(canvas.clientWidth));
+  const handle=axis?undefined:Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
   if(axis&&autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
   drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale,axis,zoomY};
 };
@@ -506,7 +514,7 @@ canvas.onpointermove=e=>{
     const p=state.position,o=state.order;
     if(drag.handle){setBracketLevel(drag.handle,n);
     }else if(drag.axis){
-      zoomY=Math.max(.25,Math.min(8,drag.zoomY*Math.exp((cursor.y-drag.y)/180)));
+      zoomY=priceZoom(drag.zoomY,(drag.y-cursor.y)/180);
     }else{
       offset=limitOffset(drag.offset+(cursor.x-drag.x)/drag.scale.dx);
       vertical=drag.vertical+cursor.y-drag.y;

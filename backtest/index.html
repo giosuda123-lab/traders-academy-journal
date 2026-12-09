@@ -114,6 +114,15 @@ body:has(#workspace:not([hidden]))>details{display:none}
 :root[data-chart-style=reference] #replayBar button:not(.gold){border-color:transparent}
 :root[data-chart-style=reference] #play{background:#262626;color:#fff}
 @media(min-width:901px){#workspace main{grid-template-columns:42px minmax(0,1fr) 244px}#workspace.ticket-closed main{grid-template-columns:42px minmax(0,1fr)}}
+/* Wider, unclipped desktop toolbar. Vertical scrolling remains available for short windows. */
+@media(min-width:901px){
+ #workspace main{grid-template-columns:60px minmax(0,1fr) 244px}
+ #workspace.ticket-closed main{grid-template-columns:60px minmax(0,1fr)}
+ #tools{box-sizing:border-box;padding:4px;gap:3px;align-items:center;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
+ #tools button{box-sizing:border-box;width:100%;min-width:0;min-height:36px;flex:0 0 36px;padding:4px;border-radius:5px;font-size:19px}
+ #tools::-webkit-scrollbar{width:5px;height:0}
+ #tools::-webkit-scrollbar-thumb{background:#606060;border-radius:4px}
+}
 </style>
 <header><a href="/swing/">← სავარჯიშოები</a><strong>ES / REPLAY</strong><select id="chartStyle" aria-label="Chart style"><option value="reference">Classic B/W</option><option value="classic">Color</option></select><select id="theme" aria-label="თემა"><option value="dark">☾ მუქი</option><option value="light">☀ ღია</option></select><span id="message">ავტორიზაცია…</span><button id="historyRetry" hidden disabled>ხელახლა ცდა</button></header>
 <div id="workspace" hidden>
@@ -149,5 +158,5 @@ ES-ის 1-წუთიანი ისტორია ავტომატუ
 </details>
 <dialog id="analyticsDialog"><div class="indicator-head"><strong>Session analytics</strong><button id="analyticsClose">×</button></div><div id="analyticsMetrics"></div><canvas id="equityCanvas" width="720" height="160"></canvas><small>Closed-fill statistics · Actual Risk = observed MAE in dollars; intraminute exits and scaling are approximate. Realized drawdown excludes open P&amp;L.</small><div class="analytics-scroll"><table><thead><tr><th>Group</th><th>Closed fills</th><th>Net</th><th>Win rate</th></tr></thead><tbody id="analyticsGroups"></tbody></table></div><div class="analytics-scroll"><table><thead><tr><th>#</th><th>Side</th><th>Qty</th><th>Net</th><th>Initial risk</th><th>MAE $</th><th>R</th><th>MFE pts</th><th>MAE pts</th><th>Setup</th><th>Style</th><th>Review</th><th>Mistakes / notes</th></tr></thead><tbody id="analyticsTrades"></tbody></table></div></dialog><dialog id="objectDialog"><div class="indicator-head"><strong>Object Tree</strong><button id="objectClose">×</button></div><div id="objectList"></div></dialog><dialog id="indicatorDialog"><div class="indicator-head"><strong>Indicators</strong><button id="indicatorClose">×</button></div><input id="indicatorSearch" placeholder="Search indicators"><div id="indicatorChoices"></div><div id="indicatorList"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/site.js"></script>
-<script src="engine.js?v=14"></script><script src="desk.js?v=13"></script><script src="tools.js?v=12"></script><script src="premium.js?v=4"></script><script src="shared-history.js?v=1"></script><script src="app.js?v=16"></script>
+<script src="engine.js?v=14"></script><script src="desk.js?v=13"></script><script src="tools.js?v=12"></script><script src="premium.js?v=4"></script><script src="shared-history.js?v=1"></script><script src="app.js?v=17"></script>
 </html>
