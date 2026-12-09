@@ -20,7 +20,7 @@ function revealed(){
 function finished(){
   return !bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
 }
-let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor;
+let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor,autoScale=true,manualRange=null;
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
 const time=(m,date)=>localStamp(m,date).slice(-5);
@@ -129,7 +129,7 @@ function openSession(){
   loadEarlier();
   resetTools();
   offset=vertical=0;
-  zoomY=1;
+  zoomY=1;manualRange=null;
   $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
   $('level').value=revealed().at(-1)?.c??'';
@@ -180,7 +180,8 @@ $('reset').onclick=()=>{
     openSession();
   }
 };
-$('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;draw()};
+$('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;autoScale=true;manualRange=null;$('autoScale').setAttribute('aria-pressed','true');draw()};
+$('autoScale').onclick=()=>{autoScale=!autoScale;manualRange=null;vertical=0;zoomY=1;$('autoScale').setAttribute('aria-pressed',String(autoScale));draw()};
 $('capital').onchange=()=>{
  if(!state)return;
  if(!Number.isFinite($('capital').valueAsNumber)||$('capital').valueAsNumber<=0){$('capital').value=state.capital;return;}
@@ -241,6 +242,8 @@ function submit(side){
 }
 $('buy').onclick=()=>submit(1);
 $('sell').onclick=()=>submit(-1);
+function quickMarket(side){$('kind').value='Market';$('kind').onchange();submit(side)}
+$('quickBuy').onclick=()=>quickMarket(1);$('quickSell').onclick=()=>quickMarket(-1);
 $('exit').onclick=()=>{
   const b=revealed().at(-1);
   if(state.position){closeTrade(state,adversePrice(b.c,-state.position.side,state.position.slippage),b.rows.at(-1)[0],'Manual');tab='history'}
@@ -253,6 +256,9 @@ function refresh(){
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
   $('clock').textContent=b?localStamp(b.rows.at(-1)[0]):'მონაცემები არ არის';
+  $('replayClock').textContent=$('clock').textContent;
+  $('quickBuy').disabled=$('quickSell').disabled=!!o||finished();
+  $('quickBuy').textContent=b?'Buy '+b.c.toFixed(2):'Buy · Market';$('quickSell').textContent=b?'Sell '+b.c.toFixed(2):'Sell · Market';
   $('step').disabled=$('play').disabled=finished();
   $('buy').disabled=$('sell').disabled=!!o||!!(p&&$('kind').value!=='Market')||$('step').disabled;
   $('partial').disabled=!p;
@@ -351,8 +357,9 @@ function draw(){
   const p=state.position,o=state.order;
   if(p)Object.assign(levels,{entry:p.entry,stop:p.stop,target:p.target});
   if(o&&o.kind!=='Market'){levels.level=o.level;if(o.kind==='Stop-Limit')levels.limit=o.limit;}
-  const low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
-  const high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
+  let low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
+  let high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
+  if(!autoScale){manualRange??={low,high};({low,high}=manualRange)}
   const pad=Math.max(2,(high-low)*.12);
   const unit=(h-54)/(high-low+2*pad)*zoomY;
   const top=(high+low)/2+(h-54)/2/unit+vertical/unit;
@@ -458,6 +465,7 @@ canvas.onwheel=e=>{
   e.preventDefault();
   if(!scale)return;
   if(e.offsetX>canvas.clientWidth-65){
+    if(autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
     zoomY=Math.max(.25,Math.min(8,zoomY*(e.deltaY>0?.88:1.12)));
     draw();
     return;
@@ -478,7 +486,9 @@ canvas.onpointerdown=e=>{
   pause();
   canvas.setPointerCapture(e.pointerId);
   const handle=Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
-  drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale};
+  const axis=!handle&&e.offsetX>canvas.clientWidth-65;
+  if(axis&&autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
+  drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale,axis,zoomY};
 };
 canvas.onpointermove=e=>{
   cursor={x:e.offsetX,y:e.offsetY};
@@ -492,6 +502,8 @@ canvas.onpointermove=e=>{
       if(o&&!o.triggered&&n>0&&(n-revealed().at(-1).c)*o.side*(o.kind==='Limit'?-1:1)>0&&(o.kind!=='Stop-Limit'||(o.limit-n)*o.side>=0))o.level=n;
     }else if(drag.handle){
       if(p&&(n-revealed().at(-1).c)*p.side*(drag.handle==='stop'?-1:1)>0)p[drag.handle]=n;
+    }else if(drag.axis){
+      zoomY=Math.max(.25,Math.min(8,drag.zoomY*Math.exp((cursor.y-drag.y)/180)));
     }else{
       offset=limitOffset(drag.offset+(cursor.x-drag.x)/drag.scale.dx);
       vertical=drag.vertical+cursor.y-drag.y;
@@ -502,7 +514,7 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
   if(endTool(e))return;
   if(!drag)return;
-  if(!drag.handle&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)<5)$('level').value=scale.price(e.offsetY);
+  if(!drag.handle&&!drag.axis&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)<5)$('level').value=scale.price(e.offsetY);
   drag=null;
   cursor=null;
   refresh();
