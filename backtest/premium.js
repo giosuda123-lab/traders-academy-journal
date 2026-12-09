@@ -193,5 +193,5 @@ function setupPremium(){
  const dateMove=delta=>{const select=$('date'),next=select.selectedIndex+delta;if(next>=0&&next<select.options.length){blindDay=false;select.classList.remove('blind');select.disabled=false;select.selectedIndex=next;requestDay()}};
  $('prevDay').onclick=()=>dateMove(-1);$('nextDay').onclick=()=>dateMove(1);
  $('randomDay').onclick=()=>{const select=$('date');if(!select.options.length)return;blindDay=true;select.classList.add('blind');select.disabled=true;select.selectedIndex=Math.floor(Math.random()*select.options.length);requestDay()};
- $('revealDate').onclick=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');draw();refresh()};
+ $('revealDate').onclick=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');syncDateEntry();draw();refresh()};
 }
