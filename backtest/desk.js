@@ -53,38 +53,33 @@ function setTab(name){
   tab=name;
   updatePanel();
 }
+function markerOffset(dx,side){return side*(Math.max(1,dx*.66)/2+Math.min(3,dx*.06));}
 function markers(ctx,xAt,y,w,h){
-  if(!$('marks').checked)return;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);
-  ctx.clip();
-  function point(m,price){
-    return [xAt(bars.findIndex(b=>b.t===Math.floor(m/+$('frame').value)*+$('frame').value)),y(price)];
-  }
-  function arrow([x,v],side){
-    ctx.fillStyle=side===1?'#3286fa':'#f35368';
-    ctx.beginPath();
-    ctx.moveTo(x,v);
-    ctx.lineTo(x-6,v+side*9);
-    ctx.lineTo(x+6,v+side*9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(x-2,v+side*9,4,side*6);
-  }
-  for(const t of state.trades){
-    const start=point(t.start,t.entry),end=point(t.time,t.price);
-    ctx.strokeStyle=t.net>=0?'#159d83':'#e95969';
-    ctx.setLineDash([4,3]);
-    ctx.beginPath();
-    ctx.moveTo(...start);
-    ctx.lineTo(...end);
-    ctx.stroke();
-    arrow(start,t.side);
-    arrow(end,-t.side);
-  }
-  if(state.position)arrow(point(state.position.start,state.position.entry),state.position.side);
-  ctx.restore();
+ if(!$('marks').checked)return;
+ ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
+ const frame=+$('frame').value,dx=scale.dx,hover=cursor&&cursor.x>=plotLeft()&&cursor.x<plotRight(w)?scale.indexAt(cursor.x):null;
+ function point(m,price,side){
+  const i=bars.findIndex(b=>b.t===Math.floor(m/frame)*frame);
+  if(i<0||i>state.index)return null;
+  return {i,x:xAt(i),v:y(price),side};
+ }
+ function arrow(p){
+  if(!p||dx<8)return;
+  // Left of candle for buy, right for sell; point toward execution price, never over its body/wick.
+  const direction=p.side===1?-1:1,tip=p.x+markerOffset(dx,direction);
+  const size=Math.min(7,dx*.25);
+  ctx.globalAlpha=hover===p.i?.14:.88;ctx.fillStyle=p.side===1?'#3286fa':'#f35368';
+  ctx.beginPath();ctx.moveTo(tip,p.v);ctx.lineTo(tip+direction*size,p.v-size*.65);ctx.lineTo(tip+direction*size,p.v+size*.65);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=1;
+ }
+ for(const t of state.trades){
+  const start=point(t.start,t.entry,t.side),end=point(t.time,t.price,-t.side);if(!start||!end)continue;
+  ctx.strokeStyle=t.net>=0?'#159d83':'#e95969';ctx.globalAlpha=hover===start.i||hover===end.i?.10:.42;ctx.setLineDash([3,4]);
+  ctx.beginPath();ctx.moveTo(start.x+markerOffset(dx,start.side===1?-1:1),start.v);ctx.lineTo(end.x+markerOffset(dx,end.side===1?-1:1),end.v);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  arrow(start);arrow(end);
+ }
+ if(state.position)arrow(point(state.position.start,state.position.entry,state.position.side));
+ ctx.restore();
 }
 function setupDesk(){
   for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>setTab(button.dataset.tab);
