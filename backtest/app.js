@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=6');
+const worker=new Worker('engine.js?v=9');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -144,7 +144,7 @@ function pause(){
 }
 function advance(){
   if(finished())return pause();
-  const pending=state.order,wasPending=!!pending;
+  const wasPending=!!state.order;
   const closed=state.trades.length;
   const oldIndex=state.index;
   if(state.minute===bars[state.index].rows.length-1){
@@ -155,7 +155,6 @@ function advance(){
   const stop=$('stride').value==='minute'?state.minute:bar.rows.length-1;
   for(;state.minute<=stop;state.minute++)processMinute(state,bar.rows[state.minute]);
   state.minute=stop;
-  if(pending&&!state.order)state.orderHistory.push({...pending,status:'Filled',eventTime:bar.rows[state.minute][0]});
   if(finished()){
     pause();
     if(state.order)state.orderHistory.push({...state.order,status:'Expired',eventTime:bar.rows.at(-1)[0]});
@@ -291,6 +290,8 @@ let indicators=[],indicatorCache=null;
 function setupIndicators(){
  try{indicators=JSON.parse(localStorage.getItem(userKey+':indicators')||'[]')}catch{indicators=[]}
  $('ema').checked=localStorage.getItem(userKey+':ema')==='1';
+ $('magnet').checked=localStorage.getItem(userKey+':magnet')==='1';
+ $('magnet').onchange=()=>localStorage.setItem(userKey+':magnet',$('magnet').checked?'1':'0');
  const root=$('indicatorList');
  function save(){localStorage.setItem(userKey+':indicators',JSON.stringify(indicators));indicatorCache=null;draw()}
  function render(){
@@ -430,6 +431,7 @@ function draw(){
   scale.firstStamp=firstStamp;
   const lastStamp=barStamp(known.at(-1).date||date,known.at(-1).t);
   scale.lastStamp=lastStamp;
+  scale.barAt=index=>known[index+past.length];
   scale.stampAt=index=>{
     const b=known[index+past.length];
     if(b)return barStamp(b.date||date,b.t);
@@ -511,6 +513,8 @@ window.addEventListener('keydown',e=>{
   if(!state||e.target.closest('input,select,textarea')||$('workspace').inert)return;
   if(e.key==='Escape'){$('chartMenu').hidden=true;cancelTool();clearSelection();chooseTool('pan');draw()}
   if(e.key==='Delete'&&selectedItem())$('deleteShape').click();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&selectedItem()){e.preventDefault();shapeClipboard=JSON.parse(JSON.stringify(selectedItem()))}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'&&shapeClipboard){e.preventDefault();rememberShapes();const item=JSON.parse(JSON.stringify(shapeClipboard));item.locked=false;item.points=item.points.map(([i,p])=>[i,p+.5]);state.shapes.push(item);selectShape(state.shapes.length-1);refresh()}
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
