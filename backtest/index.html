@@ -57,6 +57,16 @@ tbody tr:hover{background:var(--control)}
 .positive{color:#18ab8d}.negative{color:#ea5264}
 #empty{text-align:center;padding:20px;color:var(--muted)}
 @media(max-width:760px){#chart{height:52dvh;min-height:300px}#stats{margin:0}#inspector{font-size:11px}}
+@media(min-width:901px) {
+body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header{flex:none}#workspace:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column}
+#workspace nav,#workspace footer{flex:none;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+#workspace main{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+#workspace article{min-height:0}#chart{height:100%;min-height:0}
+#tools,aside{min-height:0;overflow:auto}
+#log{flex:none;height:135px;min-height:40px;max-height:35dvh;resize:vertical}
+body:has(#workspace:not([hidden]))>details{display:none}
+}
 </style>
 <header><a href="/swing/">← სავარჯიშოები</a><strong>ES / REPLAY</strong><select id="theme" aria-label="თემა"><option value="dark">☾ მუქი</option><option value="light">☀ ღია</option></select><span id="message">ავტორიზაცია…</span><label for="file">CSV-ის არჩევა</label><input type="file" id="file" accept=".csv" hidden disabled></header>
 <div id="workspace" hidden>
@@ -81,15 +91,15 @@ tbody tr:hover{background:var(--control)}
 <label>TP · პუნქტი<input id="reward" type="number" value="8" step=".25"></label>
 <label>ხარჯი $ / კონტრ.<input id="fee" type="number" min="0" step=".01" value="0"></label>
 <div class="pair"><button id="buy">Buy</button><button id="sell">Sell</button></div>
-<p id="position"></p><button id="exit">გაუქმება</button>
+<p id="position"></p><div class="pair"><button id="partial" title="დახურე მითითებული რაოდენობის კონტრაქტები">ნაწილობრივი დახურვა</button><button id="exit">გაუქმება</button></div>
 <small>ფასი აირჩიე ჩარტზე. ორდერის, SL და TP ხაზები გადაადგილე მაუსით ან შეხებით.</small>
 </aside></main>
 <footer><button data-tab="open">პოზიციები<b></b></button><button data-tab="pending">ორდერები<b></b></button><button data-tab="history">გარიგებები<b></b></button><span id="stats"></span><button id="export">გარიგებები ↓ CSV</button></footer><div id="log"><p id="empty"></p><table id="ledger"><thead><tr><th>აქტივი</th><th>მხარე</th><th>რაოდ.</th><th>ტიპი</th><th>შესვლა</th><th>ფასი</th><th>SL</th><th>TP</th><th>გასვლა</th><th>ბოლო / დახურვა</th><th>მიზეზი</th><th>წმინდა $</th></tr></thead><tbody></tbody></table></div>
 </div>
 <details><summary>როგორ მუშაობს გადათამაშება</summary>
-აირჩიე ES-ის 1-წუთიანი CSV სვეტებით datetime_et,open,high,low,close,volume. ფაილი და შედეგები ინახება ამ ბრაუზერში. დრო ნიუ-იორკისაა. RTH 09:30–16:00, ETH წინა დღის 18:00–17:00. გამოიყენება ფაილში არსებული წუთები, არდადეგების ცალკე კალენდრის გარეშე. სხვა სესია, დღე და ინტერვალი ცალკე სავარჯიშოა.<br>
+აირჩიე ES-ის 1-წუთიანი CSV სვეტებით datetime_et,open,high,low,close,volume. ფაილი და შედეგები ინახება ამ ბრაუზერში. დრო ნიუ-იორკისაა. RTH 09:30–16:00, ETH წინა დღის 18:00–17:00. გამოიყენება ფაილში არსებული წუთები, არდადეგების ცალკე კალენდრის გარეშე. სხვა სესია და დღე ცალკე სავარჯიშოა. ინტერვალის შეცვლა არ ცვლის Replay-ის დროსა და პოზიციებს. Market-ის იმავე მხარეს შესრულება ზრდის პოზიციას და ინარჩუნებს SL/TP-ს; საპირისპირო მხარეს შესრულება ამცირებს ან აბრუნებს პოზიციას.<br>
 გადათამაშება პირველი ხელმისაწვდომი წუთით იწყება. წინა დღეებისთვის ჩარტი მარჯვნივ გაწიე. Market მაშინვე სრულდება ბოლო ხილულ ფასზე. Stop და Limit შემდეგი წუთიდან მოქმედებს. Stop და Limit გეპისას სრულდება გახსნის ფასით. ერთი წუთის ფარგლებში შეხებისას ჯერ SL მოწმდება, შესვლის წუთის ჩათვლით. წუთის შიგნით გააქტიურებული Limit-ისთვის TP შემდეგი წუთიდან მოწმდება. ბოლო ხელმისაწვდომ წუთზე პოზიცია იხურება. ES-ის 1 პუნქტი = $50. MES სიმულაცია იმავე ES ფასებს იყენებს, 1 პუნქტი = $5. ხარჯი ორივე მხარის ჯამია. სლიპეჯი ცალკე არ ითვლება. ბორბალი ცვლის მასშტაბს, გაწევა აჩვენებს ისტორიას.
 </details>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/site.js"></script>
-<script src="engine.js?v=3"></script><script src="desk.js"></script><script src="tools.js?v=3"></script><script src="app.js?v=3"></script>
+<script src="engine.js?v=4"></script><script src="desk.js"></script><script src="tools.js?v=4"></script><script src="app.js?v=4"></script>
 </html>
