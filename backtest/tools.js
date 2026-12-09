@@ -6,6 +6,8 @@ function selectedItem(){return state?.shapes[selectedShape]}
 function clearSelection(){selectedShape=null;shapeDrag=null;}
 function shapePixels(item){return item.points.map(([i,p])=>[scale.xAt(item.coordinate==='time'?scale.indexForStamp(i):i),scale.y(p)]);}
 function distanceSegment(x,y,x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,q=dx*dx+dy*dy;const t=q?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/q)):0;return Math.hypot(x-x1-t*dx,y-y1-t*dy)}
+function drawingTemplates(){try{return JSON.parse(localStorage.getItem((userKey||'es')+':drawing-templates')||'{}')}catch{return {}}}
+function updateDrawingTemplates(){const select=$('drawingTemplate'),type=selectedItem()?.type||tool;select.replaceChildren(new Option('Templates',''));for(const name of Object.keys(drawingTemplates()[type]||{}))select.append(new Option(name,name));}
 function setupTools(){
   const names={pan:'✥ გაწევა',line:'╱ ხაზი',horizontal:'─ დონე',vertical:'│ დრო',ray:'↗ Ray',channel:'∥ Channel',measured:'↗ ABC',label:'◇ Price',dateRange:'↔ Date Range',arrow:'↗ ისარი',box:'□ ზონა',pen:'✎ ფანქარი',text:'T ტექსტი',measure:'↕ საზომი',fib:'≡ Fibonacci',long:'↑ Long',short:'↓ Short'};
   for(const [id,name] of Object.entries(names)){
@@ -51,6 +53,17 @@ function setupTools(){
   $('objectTree').onclick=()=>{if(!state)return;renderObjectTree();$('objectDialog').showModal()};
   $('objectClose').onclick=()=>$('objectDialog').close();
   $('editText').onclick=()=>{const item=selectedItem();if(item?.type!=='text')return;const text=prompt('Text',item.text);if(text===null)return;rememberShapes();item.text=text.slice(0,200);refresh()};
+  $('saveDrawingTemplate').onclick=()=>{
+    if(!state)return;const item=selectedItem(),type=item?.type||tool;if(type==='pan')return;
+    const name=prompt('Template name');if(!name?.trim())return;
+    const all=drawingTemplates();all[type]??={};all[type][name.trim().slice(0,60)]={color:$('ink').value,width:+$('width').value,dash:$('dash').value,font:+$('fontSize').value};
+    localStorage.setItem((userKey||'es')+':drawing-templates',JSON.stringify(all));updateDrawingTemplates();
+  };
+  $('drawingTemplate').onchange=()=>{
+    const item=selectedItem(),type=item?.type||tool,style=drawingTemplates()[type]?.[$('drawingTemplate').value];if(!style)return;
+    $('ink').value=style.color;$('width').value=String(style.width);$('dash').value=style.dash;$('fontSize').value=String(style.font);
+    if(item){rememberShapes();Object.assign(item,style);refresh()}
+  };
   chooseTool('pan');
 }
 function renderObjectTree(){
@@ -69,7 +82,7 @@ function selectShape(i){
  $('inspector').hidden=false;$('activeTool').textContent=item.type;
  $('ink').value=item.color||'#397cf6';$('width').value=String(item.width||2);$('dash').value=item.dash||'solid';$('fontSize').value=String(item.font||13);
  $('fontSize').hidden=item.type!=='text';$('dash').hidden=$('width').hidden=item.type==='text';
- $('deleteShape').hidden=$('lockShape').hidden=false;$('editText').hidden=item.type!=='text';$('lockShape').textContent=item.locked?'Unlock':'Lock';
+ updateDrawingTemplates();$('deleteShape').hidden=$('lockShape').hidden=false;$('editText').hidden=item.type!=='text';$('lockShape').textContent=item.locked?'Unlock':'Lock';
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='pan'));
 }
 function hitShape(e){
@@ -93,7 +106,7 @@ function hitShape(e){
 function chooseTool(id){
   clearSelection();tool=id;
   $('deleteShape').hidden=$('lockShape').hidden=$('editText').hidden=true;
-  $('inspector').hidden=id==='pan';
+  $('inspector').hidden=id==='pan';updateDrawingTemplates();
   $('activeTool').textContent=document.querySelector('[data-mode="'+id+'"]').title;
   $('fontSize').hidden=id!=='text';
   $('dash').hidden=$('width').hidden=id==='text';
