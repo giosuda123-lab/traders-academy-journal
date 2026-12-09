@@ -14,7 +14,8 @@ function setupTools(){
   color.id='ink';
   color.title='ხაზის ფერი';
   color.value='#397cf6';
-  $('tools').append(color);
+  $('inspector').insertBefore(color,$('width'));
+  $('dismiss').onclick=()=>{cancelTool();chooseTool('pan')};
   for(const undo of [true,false]){
     const button=document.createElement('button');
     button.textContent=undo?'↶ გაუქმება':'↷ გამეორება';
@@ -40,6 +41,10 @@ function setupTools(){
 }
 function chooseTool(id){
   tool=id;
+  $('inspector').hidden=id==='pan';
+  $('activeTool').textContent=document.querySelector('[data-mode="'+id+'"]').textContent;
+  $('fontSize').hidden=id!=='text';
+  $('dash').hidden=$('width').hidden=id==='text';
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===id));
 }
 function resetTools(){
@@ -68,7 +73,7 @@ function startTool(e){
   e.preventDefault();
   pause();
   const point=chartPoint(e);
-  const item={type:tool,color:$('ink').value,points:[point,point]};
+  const item={type:tool,width:+$('width').value,dash:$('dash').value,font:+$('fontSize').value,color:$('ink').value,points:[point,point]};
   if(tool==='text'){
     anchor=item;
     const input=$('note');
@@ -112,6 +117,9 @@ function renderTools(ctx,xAt,y,w,h){
   for(const item of draft?[...state.shapes,draft]:state.shapes){
     const [[i,a],[j,b]]=item.points;
     const x=xAt(i),z=xAt(j),u=y(a),v=y(b);
+    ctx.font=(item.font||13)+'px system-ui';
+    ctx.lineWidth=item.width||1.7;
+    ctx.setLineDash(item.dash==='dash'?[7,4]:item.dash==='dot'?[2,3]:[]);
     ctx.strokeStyle=ctx.fillStyle=item.color;
     function segment(x1,y1,x2,y2){
       ctx.beginPath();

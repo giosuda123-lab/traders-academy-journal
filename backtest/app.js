@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=2');
+const worker=new Worker('engine.js?v=3');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -20,7 +20,7 @@ function finished(){
 let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor;
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
-const time=m=>new Date(((m+1440)%1440)*60000).toISOString().slice(11,16);
+const time=(m,date)=>localStamp(m,date).slice(-5);
 const money=n=>'$'+n.toFixed(2);
 function setTheme(value){
   document.documentElement.dataset.theme=value;
@@ -110,7 +110,9 @@ function openSession(){
   before=date;
   loadEarlier();
   resetTools();
-  offset=0;
+  offset=vertical=0;
+  zoomY=1;
+  $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
   $('level').value=revealed().at(-1)?.c??'';
   refresh();
@@ -124,6 +126,9 @@ function pause(){
 }
 function advance(){
   if(finished())return pause();
+  const wasPending=!!state.order;
+  const closed=state.trades.length;
+  const oldIndex=state.index;
   if(state.minute===bars[state.index].rows.length-1){
     state.index++;
     state.minute=0;
@@ -137,7 +142,9 @@ function advance(){
     state.order=null;
     if(state.position)closeTrade(state,bar.c,bar.rows.at(-1)[0],'End');
   }
-  offset=0;
+  if(state.trades.length>closed)tab='history';
+  else if(wasPending&&state.position)tab='open';
+  if(offset>0)offset+=state.index-oldIndex;
   refresh();
 }
 $('play').onclick=()=>{
@@ -154,7 +161,7 @@ $('reset').onclick=()=>{
     openSession();
   }
 };
-$('fit').onclick=()=>{offset=0;count=80;draw()};
+$('fit').onclick=()=>{offset=vertical=0;zoomY=1;count=80;draw()};
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 $('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market'};
 function submit(side){
@@ -165,52 +172,48 @@ function submit(side){
     return say('შეამოწმე რაოდენობა, ხარჯი და SL/TP');
   if(kind!=='Market'&&(!(level>0)||tick(level)!==level||(level-last)*side*(kind==='Stop'?1:-1)<=0))
     return say('ფასი არასწორია · შეცვალე დონე ან Stop / Limit');
-  state.order={kind,level:kind==='Market'?last:level,side,qty,risk,reward,fee};
-  say('ორდერი მიღებულია');
+  const symbol=$('symbol').value;
+  const order={symbol,kind,side,qty,risk,reward,fee,level:kind==='Market'?last:level};
+  if(kind==='Market'){
+    const start=bars[state.index].rows[state.minute][0];
+    state.position={...order,start,entry:last,stop:last-side*risk,target:last+side*reward};
+    tab='open';
+    say(symbol+' · შესრულდა '+last);
+  }else{
+    state.order=order;
+    tab='pending';
+    say('ორდერი მიღებულია');
+  }
   refresh();
 }
 $('buy').onclick=()=>submit(1);
 $('sell').onclick=()=>submit(-1);
 $('exit').onclick=()=>{
   const b=revealed().at(-1);
-  if(state.position)closeTrade(state,b.c,b.rows.at(-1)[0],'Manual');
+  if(state.position){closeTrade(state,b.c,b.rows.at(-1)[0],'Manual');tab='history'}
   state.order=null;
   refresh();
 };
 function refresh(){
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
-  $('clock').textContent=b?time(b.rows.at(-1)[0])+' ET':'მონაცემები არ არის';
+  $('clock').textContent=b?localStamp(b.rows.at(-1)[0]):'მონაცემები არ არის';
   $('step').disabled=$('play').disabled=finished();
   $('buy').disabled=$('sell').disabled=!!(p||o)||$('step').disabled;
+  $('symbol').disabled=!!(p||o);
   $('exit').disabled=!p&&!o;
   $('exit').textContent=p?'პოზიციის დახურვა':'ორდერის გაუქმება';
   const side=(p||o)?.side===1?'Buy':'Sell';
-  $('position').textContent=p?side+' × '+p.qty+' · '+p.entry+' · '+money((b.c-p.entry)*p.side*p.qty*50-p.fee*p.qty):o?side+' '+o.kind+' × '+o.qty:'ღია პოზიცია არ არის';
+  $('position').textContent=p?side+' × '+p.qty+' · '+p.entry+' · '+money((b.c-p.entry)*p.side*p.qty*pointValue(p)-p.fee*p.qty):o?side+' '+o.kind+' × '+o.qty:'ღია პოზიცია არ არის';
   const net=t.reduce((sum,x)=>sum+x.net,0);
   $('stats').textContent=t.length+' გარიგება · მოგებული '+(t.length?Math.round(100*t.filter(x=>x.net>0).length/t.length):0)+'% · წმინდა '+money(net);
   updatePanel();
-  $('log').replaceChildren(...t.slice().reverse().map(x=>{
-    const line=document.createElement('p');
-    line.textContent=time(x.start)+' – '+time(x.time)+' · '+(x.side===1?'Long':'Short')+' × '+x.qty+' · '+x.entry+' → '+x.price+' · '+x.reason+' · '+money(x.net);
-    return line;
-  }));
   draw();
 }
-function updatePanel(){
-  const mode=$('panel').value;
-  $('log').hidden=mode!=='history';
-  $('summary').hidden=mode==='history';
-  const p=state.position,o=state.order;
-  if(mode==='open'){
-    $('summary').textContent=p?$('position').textContent+' · Entry '+p.entry+' · SL '+p.stop+' · TP '+p.target:'ღია პოზიცია არ არის';
-  }else if(mode==='pending'){
-    $('summary').textContent=o?$('position').textContent+(o.kind==='Market'?' · შემდეგ გახსნაზე':' · '+o.level)+' · SL '+o.risk+' pts · TP '+o.reward+' pts':'მომლოდინე ორდერი არ არის';
-  }
-}
-$('panel').onchange=updatePanel;
+$('symbol').onchange=()=>localStorage.setItem('es-symbol',$('symbol').value);
+setupDesk();
 $('export').onclick=()=>{
-  const csv=['date,session,frame,start,end,side,qty,entry,exit,reason,netUSD',...state.trades.map(x=>[$('date').value,$('session').value,$('frame').value,time(x.start),time(x.time),x.side,x.qty,x.entry,x.price,x.reason,x.net.toFixed(2)].join(','))];
+  const csv=['symbol,zone,date,session,frame,start,end,side,qty,entry,exit,reason,netUSD',...state.trades.map(x=>[contract(x),$('zone').value,$('date').value,$('session').value,$('frame').value,localStamp(x.start),localStamp(x.time),x.side,x.qty,x.entry,x.price,x.reason,x.net.toFixed(2)].join(','))];
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([csv.join('\n')],{type:'text/csv'}));
   a.download='ES-'+$('date').value+'.csv';
@@ -218,6 +221,10 @@ $('export').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 
+let paintFrame;
+function queueDraw(){
+  if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()});
+}
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio;
   if(!w||!state)return;
@@ -229,12 +236,13 @@ function draw(){
   ctx.clearRect(0,0,w,h);
   $('quote').textContent='';
   if(!bars.length){scale=null;return}
-  const end=state.index-offset;
+  const shift=Math.floor(offset);
+  const end=state.index-shift;
   const start=Math.max(-past.length,end-count+1);
   if(start<=-past.length+25)loadEarlier();
   const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
   if(end>=0)visible.push(...revealed().slice(Math.max(0,start),end+1));
-  const origin=count-visible.length;
+  const origin=count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>(index-start+origin+.6)*dx;
   const levels={};
   const p=state.position,o=state.order;
@@ -243,9 +251,10 @@ function draw(){
   const low=Math.min(...visible.map(b=>b.l),...Object.values(levels));
   const high=Math.max(...visible.map(b=>b.h),...Object.values(levels));
   const pad=Math.max(2,(high-low)*.12);
-  const top=high+pad,unit=(h-54)/(high-low+2*pad);
+  const unit=(h-54)/(high-low+2*pad)*zoomY;
+  const top=(high+low)/2+(h-54)/2/unit+vertical/unit;
   const dx=(w-78)/count;
-  scale=drag?.scale||{y:n=>30+(top-n)*unit,price:y=>tick(top-(y-30)/unit),dx,levels};
+  scale=(drag?.handle&&drag.scale)||{y:n=>30+(top-n)*unit,price:y=>tick(top-(y-30)/unit),dx,levels};
   const {y,price}=scale;
   function line(x1,y1,x2,y2,color){
     ctx.strokeStyle=color;
@@ -289,10 +298,10 @@ function draw(){
     ctx.fillRect(x-dx*.34,y(Math.max(b.o,b.c)),Math.max(1,dx*.68),Math.max(1,Math.abs(y(b.c)-y(b.o))));
     if(i%Math.ceil(65/dx)===0){
       ctx.fillStyle=axis;
-      ctx.fillText(time(b.t),Math.max(0,x-14),h-7);
+      ctx.fillText(time(b.t,date),Math.max(0,x-14),h-7);
     }
   });
-  $('quote').textContent=(hover.date||$('date').value)+' '+time(hover.t)+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
+  $('quote').textContent=localStamp(hover.t,hover.date)+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
   function mark(label,n,color){
     line(0,y(n),w,y(n),color);
     ctx.fillStyle=color;
@@ -300,11 +309,12 @@ function draw(){
     ctx.fillStyle='#101318';
     ctx.fillText(label+' '+n.toFixed(2),w-104,y(n)+4);
   }
-  mark('ES',visible.at(-1).c,'#a6b7cb');
+  mark($('symbol').value,visible.at(-1).c,'#a6b7cb');
   for(const [name,n] of Object.entries(levels)){
     mark(({entry:'Entry',stop:'SL',target:'TP',level:o?.kind})[name],n,name==='stop'?'#ff7883':name==='target'?'#45d4ac':'#e9c37b');
   }
-  scale.indexAt=x=>Math.round(x/dx-.6)+start-origin;
+  scale.indexAt=x=>Math.round(x/dx-.6+start-origin);
+  markers(ctx,xAt,y,w,h);
   renderTools(ctx,xAt,y,w,h);
   if(cursor&&!drag?.handle){
     ctx.setLineDash([4,4]);
@@ -316,16 +326,27 @@ function draw(){
 new ResizeObserver(draw).observe(canvas);
 canvas.onwheel=e=>{
   e.preventDefault();
+  if(!scale)return;
+  if(e.offsetX>canvas.clientWidth-65){
+    zoomY=Math.max(.25,Math.min(8,zoomY*(e.deltaY>0?.88:1.12)));
+    draw();
+    return;
+  }
+  const old=count;
   count=Math.max(12,Math.min(300,Math.round(count*(e.deltaY>0?1.15:.87))));
-  draw();
+  offset=limitOffset(offset+(old-count)*(1-e.offsetX/(canvas.clientWidth-78)));
+  queueDraw();
 };
+function limitOffset(n){
+  return Math.max(-count+3,Math.min(Math.max(0,past.length+state.index-3),n));
+}
 canvas.onpointerdown=e=>{
   if(!scale||drag)return;
   if(startTool(e))return;
   pause();
   canvas.setPointerCapture(e.pointerId);
   const handle=Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
-  drag={x:e.offsetX,y:e.offsetY,offset,handle,scale};
+  drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale};
 };
 canvas.onpointermove=e=>{
   cursor={x:e.offsetX,y:e.offsetY};
@@ -337,9 +358,12 @@ canvas.onpointermove=e=>{
       if(o&&n>0&&(n-revealed().at(-1).c)*o.side*(o.kind==='Stop'?1:-1)>0)o.level=n;
     }else if(drag.handle){
       if(p&&(n-revealed().at(-1).c)*p.side*(drag.handle==='stop'?-1:1)>0)p[drag.handle]=n;
-    }else offset=Math.max(0,Math.min(Math.max(0,past.length+state.index-5),drag.offset+Math.round((cursor.x-drag.x)/scale.dx)));
+    }else{
+      offset=limitOffset(drag.offset+(cursor.x-drag.x)/drag.scale.dx);
+      vertical=drag.vertical+cursor.y-drag.y;
+    }
   }
-  draw();
+  queueDraw();
 };
 canvas.onpointerup=e=>{
   if(endTool(e))return;
