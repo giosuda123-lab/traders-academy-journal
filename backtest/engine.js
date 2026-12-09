@@ -219,7 +219,7 @@ function sessionGuard(state,price,time){
  state.guardLocked=reason;return true;
 }
 function processMinute(state,[time,open,high,low,close]){
- if(state.extraOrders?.length||state.order?.netOrder||state.order?.reverseStop)return processMultiMinute(state,[time,open,high,low,close]);
+ if(state.extraOrders?.length||state.order?.queuedOrder||state.order?.netOrder||state.order?.reverseStop)return processMultiMinute(state,[time,open,high,low,close]);
  let enteredOnLimit=false,intraminute=false,deferredReduction=null,deferredAddition=null;const order=state.order;
  if(order?.reduceOnly){
   const p=state.position;
