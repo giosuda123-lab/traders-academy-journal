@@ -67,21 +67,44 @@ header{flex:none}#workspace:not([hidden]){flex:1;min-height:0;display:flex;flex-
 #log{flex:none;height:135px;min-height:40px;max-height:35dvh;resize:vertical}
 body:has(#workspace:not([hidden]))>details{display:none}
 }
-@media(min-width:901px){#workspace.ticket-closed main{grid-template-columns:124px minmax(0,1fr)} #accountSummary{font-size:12px;color:var(--muted);white-space:nowrap} #ticketPanel label{min-width:0}} dialog{background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:12px;width:min(480px,95vw);max-height:80dvh;box-shadow:0 16px 60px #0006}dialog::backdrop{background:#0007}.indicator-head,.indicator-row,#indicatorChoices{display:flex;gap:8px;align-items:center;margin-bottom:10px}.indicator-head{justify-content:space-between}.indicator-row span{flex:1}.indicator-row input[type=number]{width:70px}.indicator-row input[type=color]{width:42px;padding:2px}#indicatorSearch{width:100%;margin-bottom:10px}#indicatorChoices{flex-wrap:wrap}#chartMenu{position:absolute;z-index:5;display:grid;gap:3px;background:var(--panel);border:1px solid var(--edge);border-radius:7px;padding:8px;box-shadow:0 6px 18px #0005;min-width:155px}#chartMenu button{text-align:left}#tools button{border-color:transparent}#tools button:hover{background:var(--control)}#tools button[aria-pressed=true]{background:#e9c37b} </style>
+@media(min-width:901px){#workspace.ticket-closed main{grid-template-columns:124px minmax(0,1fr)} #accountSummary{font-size:12px;color:var(--muted);white-space:nowrap} #ticketPanel label{min-width:0}} dialog{background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:12px;width:min(480px,95vw);max-height:80dvh;box-shadow:0 16px 60px #0006}dialog::backdrop{background:#0007}.indicator-head,.indicator-row,#indicatorChoices{display:flex;gap:8px;align-items:center;margin-bottom:10px}.indicator-head{justify-content:space-between}.indicator-row span{flex:1}.indicator-row input[type=number]{width:70px}.indicator-row input[type=color]{width:42px;padding:2px}#indicatorSearch{width:100%;margin-bottom:10px}#indicatorChoices{flex-wrap:wrap}#chartMenu{position:absolute;z-index:5;display:grid;gap:3px;background:var(--panel);border:1px solid var(--edge);border-radius:7px;padding:8px;box-shadow:0 6px 18px #0005;min-width:155px}#chartMenu button{text-align:left}#tools button{border-color:transparent}#tools button:hover{background:var(--control)}#tools button[aria-pressed=true]{background:#e9c37b} 
+:root{--panel:#141821;--control:#1c222d;--edge:#303641;--grid:#222833;--bg:#10141c}
+:root[data-theme=light]{--panel:#f7f8fa;--control:#fff;--edge:#dfe3e9;--grid:#edf0f3;--bg:#fff}
+#workspace nav{gap:4px;padding:4px 8px;min-height:40px}
+#workspace nav button,#workspace nav select{border-color:transparent;border-radius:4px;padding:5px 8px;min-height:30px}
+#workspace nav button:hover,#workspace nav select:hover{background:var(--control);border-color:var(--edge)}
+#tools{padding:4px;gap:2px}
+#tools button{font:18px system-ui;text-align:center;min-height:32px;width:34px;padding:3px;border-radius:4px}
+#tools button[aria-pressed=true]{color:#2b7cff;background:#397cf622}
+#replayBar{display:flex;align-items:center;gap:7px;background:var(--panel);border-top:1px solid var(--edge);padding:5px 9px;overflow-x:auto;white-space:nowrap;flex:none;min-height:43px}
+#replayBar strong{margin-right:5px}#replayBar label{display:flex;align-items:center;gap:5px;font-size:12px}
+#replayClock{margin-left:auto;color:var(--muted);font:12px monospace}
+#chartMarket{position:absolute;top:29px;left:12px;display:flex;gap:7px}
+#chartMarket button{font:600 12px system-ui;padding:6px 10px;background:var(--bg);border-radius:5px}
+#quickSell{color:#e95165;border:1px solid #e95165!important}
+#quickBuy{color:#3286fa;border:1px solid #3286fa!important}
+#inspector{top:66px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%}
+#autoScale[aria-pressed=true]{color:#3286fa}
+@media(min-width:901px){
+#workspace main{grid-template-columns:43px minmax(0,1fr) 244px}
+#workspace.ticket-closed main{grid-template-columns:43px minmax(0,1fr)}
+#workspace footer{min-height:39px}#log{height:120px}
+#workspace article{overflow:hidden}
+}
+@media(max-width:900px){#tools{gap:4px;flex-wrap:nowrap}#tools button{flex:0 0 34px}}
+@media(max-width:760px){#replayBar{padding:4px;gap:4px}#chartMarket{top:26px}#inspector{top:61px}}
+</style>
 <header><a href="/swing/">← სავარჯიშოები</a><strong>ES / REPLAY</strong><select id="theme" aria-label="თემა"><option value="dark">☾ მუქი</option><option value="light">☀ ღია</option></select><span id="message">ავტორიზაცია…</span><label for="file">CSV-ის არჩევა</label><input type="file" id="file" accept=".csv" hidden disabled></header>
 <div id="workspace" hidden>
 <nav>
 <select id="date" aria-label="თარიღი"></select>
 <select id="session" aria-label="სესია"><option>RTH</option><option>ETH</option></select>
 <select id="frame" aria-label="ინტერვალი"><option value="1">1 წთ</option><option selected value="5">5 წთ</option><option value="10">10 წთ</option><option value="15">15 წთ</option><option value="30">30 წთ</option></select>
-<label>ბიჯი <select id="stride"><option value="minute">1 წუთი</option><option value="bar">სანთელი</option></select></label>
 <label><input type="checkbox" id="ema" style="min-height:0"> EMA 20</label><button id="indicators">ƒx Indicators</button><button id="objectTree">▤ Objects</button><label title="Snap to OHLC"><input type="checkbox" id="magnet" style="min-height:0"> Magnet</label>
-<button id="play" class="gold">▶ დაწყება</button><button id="step">შემდეგი →</button>
-<select id="speed" aria-label="სიჩქარე"><option value="1000">1×</option><option value="500">2×</option><option value="200">5×</option><option value="100">10×</option></select>
 <select id="zone" aria-label="დროის სარტყელი"><option value="America/New_York">New York</option><option value="Asia/Tbilisi">თბილისი</option><option>UTC</option><option value="Europe/London">London</option><option value="America/Chicago">Chicago</option><option value="Europe/Berlin">Berlin</option></select>
-<label><input id="marks" type="checkbox" style="min-height:0">შესვლა / გასვლა</label><input id="seekTime" type="time" title="New York time" value="09:30"><button id="seek">Go to time</button><button id="ticket">Trade</button><button id="fit">მორგება</button><button id="reset">თავიდან</button><button id="full">⛶ სრული ეკრანი</button>
+<label><input id="marks" type="checkbox" style="min-height:0">შესვლა / გასვლა</label><button id="ticket">Trade</button><button id="fit" title="Reset chart scales">Reset</button><button id="autoScale" aria-pressed="true" title="Automatically fit price range">Auto</button><button id="reset">თავიდან</button><button id="full">⛶ სრული ეკრანი</button>
 </nav>
-<main><div id="tools" role="toolbar" aria-label="ხატვა"></div><article><div id="inspector" hidden><span id="activeTool"></span><select id="width" aria-label="სისქე"><option>1</option><option selected>2</option><option>3</option><option>5</option></select><select id="dash" aria-label="სტილი"><option value="solid">━━</option><option value="dash">┅┅</option><option value="dot">····</option></select><select id="fontSize" aria-label="ტექსტის ზომა"><option>13</option><option>16</option><option>22</option><option>30</option></select><button id="editText" hidden>Edit text</button><button id="lockShape" hidden>Lock</button><button id="deleteShape" hidden>Delete</button><button id="dismiss">✕</button></div><input id="note" hidden placeholder="ტექსტი…" maxlength="200"><canvas id="chart"></canvas><span id="quote"></span><div id="chartMenu" hidden><strong id="contextPrice"></strong><button data-order-side="1">Buy</button><button data-order-side="-1">Sell</button><button id="contextClose">Close</button></div></article>
+<main><div id="tools" role="toolbar" aria-label="ხატვა"></div><article><div id="inspector" hidden><span id="activeTool"></span><select id="width" aria-label="სისქე"><option>1</option><option selected>2</option><option>3</option><option>5</option></select><select id="dash" aria-label="სტილი"><option value="solid">━━</option><option value="dash">┅┅</option><option value="dot">····</option></select><select id="fontSize" aria-label="ტექსტის ზომა"><option>13</option><option>16</option><option>22</option><option>30</option></select><button id="editText" hidden>Edit text</button><button id="lockShape" hidden>Lock</button><button id="deleteShape" hidden>Delete</button><button id="dismiss">✕</button></div><input id="note" hidden placeholder="ტექსტი…" maxlength="200"><canvas id="chart"></canvas><span id="quote"></span><div id="chartMarket"><button id="quickSell">Sell · Market</button><button id="quickBuy">Buy · Market</button></div><div id="chartMenu" hidden><strong id="contextPrice"></strong><button data-order-side="1">Buy</button><button data-order-side="-1">Sell</button><button id="contextClose">Close</button></div></article>
 <aside id="ticketPanel">
 <label>სიმულაცია<select id="symbol"><option>MES</option><option>ES</option></select></label><span id="clock"></span>
 <label>ორდერი<select id="kind"><option>Limit</option><option>Stop</option><option>Stop-Limit</option><option selected>Market</option></select></label>
@@ -93,7 +116,10 @@ body:has(#workspace:not([hidden]))>details{display:none}
 <label>Slippage · ticks<input id="slippage" type="number" min="0" step="1" value="0"></label><label>Capital $<input id="capital" type="number" min="1" value="10000"></label><div class="pair"><button id="buy">Buy</button><button id="sell">Sell</button></div>
 <p id="position"></p><div class="pair"><button id="partial" title="დახურე მითითებული რაოდენობის კონტრაქტები">ნაწილობრივი დახურვა</button><button id="exit">გაუქმება</button></div>
 <small>ფასი აირჩიე ჩარტზე. ორდერის, SL და TP ხაზები გადაადგილე მაუსით ან შეხებით.</small>
-</aside></main>
+</aside></main><div id="replayBar"><strong>◀ Replay</strong><input id="seekTime" type="time" title="New York time" value="09:30"><button id="seek">Go to time</button><button id="play" class="gold">▶ დაწყება</button><button id="step">შემდეგი →</button>
+<select id="speed" aria-label="სიჩქარე"><option value="1000">1×</option><option value="500">2×</option><option value="200">5×</option><option value="100">10×</option></select>
+<label>ბიჯი <select id="stride"><option value="minute">1 წუთი</option><option value="bar">სანთელი</option></select></label>
+<span id="replayClock"></span></div>
 <footer><button id="collapse">▾ Panel</button><span id="accountSummary"></span><button data-tab="open">პოზიციები<b></b></button><button data-tab="pending">ორდერები<b></b></button><button data-tab="history">გარიგებები<b></b></button><button data-tab="orders">Order History<b></b></button><span id="stats"></span><button id="export">გარიგებები ↓ CSV</button></footer><div id="log"><p id="empty"></p><table id="ledger"><thead><tr><th>აქტივი</th><th>მხარე</th><th>რაოდ.</th><th>ტიპი</th><th>შესვლა</th><th>ფასი</th><th>SL</th><th>TP</th><th>გასვლა</th><th>ბოლო / დახურვა</th><th>მიზეზი</th><th>წმინდა $</th></tr></thead><tbody></tbody></table></div>
 </div>
 <details><summary>როგორ მუშაობს გადათამაშება</summary>
@@ -102,5 +128,5 @@ body:has(#workspace:not([hidden]))>details{display:none}
 </details>
 <dialog id="objectDialog"><div class="indicator-head"><strong>Object Tree</strong><button id="objectClose">×</button></div><div id="objectList"></div></dialog><dialog id="indicatorDialog"><div class="indicator-head"><strong>Indicators</strong><button id="indicatorClose">×</button></div><input id="indicatorSearch" placeholder="Search indicators"><div id="indicatorChoices"></div><div id="indicatorList"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/assets/site.js"></script>
-<script src="engine.js?v=9"></script><script src="desk.js?v=8"></script><script src="tools.js?v=9"></script><script src="app.js?v=9"></script>
+<script src="engine.js?v=9"></script><script src="desk.js?v=8"></script><script src="tools.js?v=10"></script><script src="app.js?v=10"></script>
 </html>
