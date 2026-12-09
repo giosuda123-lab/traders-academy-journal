@@ -46,11 +46,39 @@ function barsFor(rows,frame) {
   }
   return bars;
 }
-function closeTrade(state,price,time,reason) {
+function replayCursor(bars, minute){
+  if(!bars.length)return {index:0,minute:0};
+  let result={index:0,minute:0};
+  for(let i=0;i<bars.length;i++)for(let j=0;j<bars[i].rows.length;j++){
+    if(bars[i].rows[j][0]>minute)return result;
+    result={index:i,minute:j};
+  }
+  return result;
+}
+function barStamp(date,minute){return Date.parse(date)/60000+minute}
+function closeTrade(state,price,time,reason,quantity=state.position.qty) {
   const p=state.position;
-  const net=(price-p.entry)*p.side*p.qty*(p.symbol==='MES'?5:50)-p.fee*p.qty;
-  state.trades.push({...p,price,time,reason,net});
-  state.position=null;
+  const qty=Math.min(p.qty,quantity);
+  if(!Number.isInteger(qty)||qty<1)return;
+  const net=(price-p.entry)*p.side*qty*(p.symbol==='MES'?5:50)-p.fee*qty;
+  state.trades.push({...p,qty,price,time,reason,net});
+  if(qty===p.qty)state.position=null;
+  else p.qty-=qty;
+}
+function executeMarket(state,order,price,time){
+  const p=state.position;
+  if(!p){state.position={...order,start:time,entry:price,stop:price-order.side*order.risk,target:price+order.side*order.reward};return;}
+  if(p.symbol!==order.symbol)throw Error('Instrument mismatch');
+  if(p.side===order.side){
+    const total=p.qty+order.qty;
+    p.entry=(p.entry*p.qty+price*order.qty)/total;
+    p.fee=(p.fee*p.qty+order.fee*order.qty)/total;
+    p.qty=total;
+    return;
+  }
+  const closed=Math.min(p.qty,order.qty);
+  closeTrade(state,price,time,'Market',closed);
+  if(order.qty>closed)executeMarket(state,{...order,qty:order.qty-closed},price,time);
 }
 function processMinute(state,[time,open,high,low]) {
   let enteredOnLimit=false;
