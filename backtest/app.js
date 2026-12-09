@@ -8,11 +8,14 @@ function loadEarlier(){
   loading=true;
   worker.postMessage({history:true,before,version,session:$('session').value,frame:+$('frame').value});
 }
+let revealCache=null;
 function revealed(){
+  if(revealCache?.bars===bars&&revealCache.index===state.index&&revealCache.minute===state.minute)return revealCache.data;
   const bar=bars[state.index];
   if(!bar)return [];
   const partial=barsFor(bar.rows.slice(0,state.minute+1),+$('frame').value)[0];
-  return [...bars.slice(0,state.index),partial];
+  const data=[...bars.slice(0,state.index),partial];
+  revealCache={bars,index:state.index,minute:state.minute,data};return data;
 }
 function finished(){
   return !bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
@@ -104,6 +107,7 @@ function openSession(){
   const legacy=localStorage.getItem(prefix+':'+frame);
   state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{index:0,minute:0,trades:[]};
   state.shapes??=[];
+  state.orderHistory??=[];
   state.capital??=10000;
   $('capital').value=state.capital;
   if(state.replayMinute==null){
@@ -140,7 +144,7 @@ function pause(){
 }
 function advance(){
   if(finished())return pause();
-  const wasPending=!!state.order;
+  const pending=state.order,wasPending=!!pending;
   const closed=state.trades.length;
   const oldIndex=state.index;
   if(state.minute===bars[state.index].rows.length-1){
@@ -151,8 +155,10 @@ function advance(){
   const stop=$('stride').value==='minute'?state.minute:bar.rows.length-1;
   for(;state.minute<=stop;state.minute++)processMinute(state,bar.rows[state.minute]);
   state.minute=stop;
+  if(pending&&!state.order)state.orderHistory.push({...pending,status:'Filled',eventTime:bar.rows[state.minute][0]});
   if(finished()){
     pause();
+    if(state.order)state.orderHistory.push({...state.order,status:'Expired',eventTime:bar.rows.at(-1)[0]});
     state.order=null;
     if(state.position)closeTrade(state,adversePrice(bar.c,-state.position.side,state.position.slippage),bar.rows.at(-1)[0],'End');
   }
@@ -191,10 +197,18 @@ $('seek').onclick=()=>{
  if(!confirm('დაიწყოს ახალი Replay? მიმდინარე ცდა შეინახება ლოკალურ არქივად.'))return;
  pause();
  try{localStorage.setItem(key+':archive:'+Date.now(),JSON.stringify(state))}catch{return say('არქივი ვერ შეინახა')}
- state={...replayCursor(bars,minute),shapes:[],trades:[],capital:state.capital};
+ state={...replayCursor(bars,minute),shapes:[],trades:[],orderHistory:[],capital:state.capital};
  resetTools();offset=vertical=0;zoomY=1;cursor=drag=null;tab='open';refresh();
 };
 $('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';};
+$('chart').oncontextmenu=e=>{
+ e.preventDefault();if(!scale||!state||finished())return;
+ const menu=$('chartMenu'),price=scale.price(e.offsetY),last=revealed().at(-1).c;
+ $('contextPrice').textContent=price.toFixed(2);
+ for(const button of menu.querySelectorAll('[data-order-side]')){const side=+button.dataset.orderSide;const kind=(price-last)*side>0?'Stop':'Limit';button.textContent=(side===1?'Buy ':'Sell ')+kind;button.disabled=price===last||!!state.order||!!state.position;button.onclick=()=>{menu.hidden=true;$('kind').value=kind;$('kind').onchange();$('level').value=price;submit(side)}}
+ menu.style.left=Math.max(0,Math.min(e.offsetX,canvas.clientWidth-180))+'px';menu.style.top=Math.max(0,Math.min(e.offsetY,canvas.clientHeight-135))+'px';menu.hidden=false;
+};
+$('contextClose').onclick=()=>$('chartMenu').hidden=true;
 $('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').hidden=hidden;$('workspace').classList.toggle('ticket-closed',hidden);};
 
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
@@ -213,11 +227,14 @@ function submit(side){
   const order={symbol,kind,side,qty,risk,reward,fee,slippage,level:kind==='Market'?last:level,...(kind==='Stop-Limit'?{limit,triggered:false}:{})};
   if(kind==='Market'){
     const start=bars[state.index].rows[state.minute][0];
-    executeMarket(state,order,adversePrice(last,side,slippage),start);
+    const fill=adversePrice(last,side,slippage);
+    executeMarket(state,order,fill,start);
+    state.orderHistory.push({...order,status:'Filled',fill,eventTime:start});
     tab=state.position?'open':'history';
     say(symbol+' · შესრულდა '+last);
   }else{
-    state.order=order;
+    state.order={...order,id:Date.now()};
+    state.orderHistory.push({...state.order,status:'Pending',eventTime:bars[state.index].rows[state.minute][0]});
     tab='pending';
     say('ორდერი მიღებულია');
   }
@@ -228,6 +245,7 @@ $('sell').onclick=()=>submit(-1);
 $('exit').onclick=()=>{
   const b=revealed().at(-1);
   if(state.position){closeTrade(state,adversePrice(b.c,-state.position.side,state.position.slippage),b.rows.at(-1)[0],'Manual');tab='history'}
+  if(state.order)state.orderHistory.push({...state.order,status:'Cancelled',eventTime:b?.rows.at(-1)[0]});
   state.order=null;
   refresh();
 };
@@ -409,7 +427,9 @@ function draw(){
   scale.indexAt=x=>Math.round(x/dx-.6+start-origin);
   const frame=+$('frame').value,date=$('date').value,known=[...past,...revealed()];
   const firstStamp=barStamp(known[0].date||date,known[0].t);
+  scale.firstStamp=firstStamp;
   const lastStamp=barStamp(known.at(-1).date||date,known.at(-1).t);
+  scale.lastStamp=lastStamp;
   scale.stampAt=index=>{
     const b=known[index+past.length];
     if(b)return barStamp(b.date||date,b.t);
@@ -449,6 +469,8 @@ function limitOffset(n){
   return Math.max(-count+3,Math.min(Math.max(0,past.length+state.index-3),n));
 }
 canvas.onpointerdown=e=>{
+  if(e.button===2)return;
+  $('chartMenu').hidden=true;
   if(!scale||drag)return;
   if(startTool(e))return;
   pause();
@@ -487,7 +509,7 @@ canvas.onpointercancel=()=>{if(shapeDrag&&selectedItem())selectedItem().points=s
 canvas.onpointerleave=()=>{cursor=null;draw()};
 window.addEventListener('keydown',e=>{
   if(!state||e.target.closest('input,select,textarea')||$('workspace').inert)return;
-  if(e.key==='Escape'){cancelTool();clearSelection();chooseTool('pan');draw()}
+  if(e.key==='Escape'){$('chartMenu').hidden=true;cancelTool();clearSelection();chooseTool('pan');draw()}
   if(e.key==='Delete'&&selectedItem())$('deleteShape').click();
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
