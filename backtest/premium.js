@@ -117,6 +117,17 @@ function breakEven(){
 function cancelPending(id=null){
  if(!state.order)return;const b=revealed().at(-1);cancelPendingWhere(state,b.rows.at(-1)[0],'User cancelled',o=>id===null||String(o.id)===String(id));refresh();
 }
+function bindBracketHandle(button,field,toggle){
+ let held=null,skipClick=false;
+ button.title+=' · drag to set price';
+ button.onclick=()=>{if(skipClick){skipClick=false;return;}toggle()};
+ button.onpointerdown=e=>{if(e.button!==0||!state?.position||!scale||researchMode)return;e.stopPropagation();skipClick=false;pause();held={id:e.pointerId,y:e.clientY,position:state.position,original:state.position[field],scale,moved:false};button.setPointerCapture(e.pointerId);};
+ button.onpointermove=e=>{if(!held||held.id!==e.pointerId||state.position!==held.position)return;if(!held.moved&&Math.abs(e.clientY-held.y)<5)return;held.moved=true;labelDrag={name:field,scale:held.scale,original:held.original,pointer:e.pointerId};const rect=canvas.getBoundingClientRect();setBracketLevel(field,held.scale.price(e.clientY-rect.top));queueDraw();};
+ function finish(e,cancelled){if(!held||e.pointerId!==held.id)return;const before=held;held=null;if(!before.moved)return;skipClick=true;if(cancelled&&state.position===before.position)before.position[field]=before.original;labelDrag=null;refresh();}
+ button.onpointerup=e=>finish(e,false);button.onpointercancel=e=>finish(e,true);button.onlostpointercapture=e=>finish(e,true);
+}
+function writeTradeLabel(el,text){if(el.textContent!==text)el.textContent=text;}
+
 function renderTradeLabels(y,w,h){
  const root=$('tradeLabels'),p=state.position,last=currentQuote(),levels=bracketLevels();
  const items=Object.entries(levels).map(([name,price])=>({name,price,top:y(price)})).filter(x=>x.top>=10&&x.top<h-24).sort((a,b)=>a.top-b.top);
@@ -128,10 +139,10 @@ function renderTradeLabels(y,w,h){
   if(!el){el=document.createElement('div');el.className='trade-label';el.dataset.level=name;
    const text=document.createElement('span');text.className='trade-label-text';el.append(text);
    const controls=document.createElement('span');controls.className='trade-label-actions';el.append(controls);
-   const add=(label,tip,action)=>{const b=document.createElement('button');b.textContent=label;b.title=tip;b.onclick=action;controls.append(b)};
+   const add=(label,tip,action)=>{const b=document.createElement('button');b.textContent=label;b.title=tip;b.onclick=action;controls.append(b);return b};
    const currentOrder=()=>orderForLevel(name)?.order;
    if(field==='entry'||field==='level'){
-    if(field==='entry'||(!o?.reduceOnly&&!o?.addOnly)){add('SL','Add / remove stop loss',()=>changeBracket('stop',currentOrder()));add('TP','Add / remove take profit',()=>changeBracket('target',currentOrder()));}
+    if(field==='entry'||(!o?.reduceOnly&&!o?.addOnly)){const sl=()=>changeBracket('stop',currentOrder()),tp=()=>changeBracket('target',currentOrder());const slButton=add('SL','Add / remove stop loss',sl),tpButton=add('TP','Add / remove take profit',tp);if(field==='entry'){bindBracketHandle(slButton,'stop',sl);bindBracketHandle(tpButton,'target',tp);}}
     if(field==='entry'){add('BE','Break-even',breakEven);add('½','Partial close',()=>$('partial').click());}
     add('×',field==='entry'?'Close position':'Cancel order',()=>{if(field==='entry')$('exit').click();else{const item=currentOrder();if(item)cancelPending(item.id)}});
    }else if(['stop','target','pendingSL','pendingTP','tp2'].includes(field)){add('×','Remove bracket',()=>{if(field==='tp2'){state.position.tp2=null;state.position.tp1Qty=0;refresh()}else changeBracket(['stop','pendingSL'].includes(field)?'stop':'target',currentOrder())});}
@@ -144,14 +155,14 @@ function renderTradeLabels(y,w,h){
   const top=Math.min(h-25,Math.max(13,item.top,previous+22));previous=top;
   el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(field)?'stop':['target','tp2','pendingTP'].includes(field)?'target':(o||p)?.side===-1?'sell':'entry';
   const text=el.firstElementChild;
-  if(field==='entry')text.textContent=p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
-  else if(field==='level'||field==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(field==='limit'?'LIMIT':o.kind)+(o.reverseStop?' · REVERSE':o.reduceOnly?' · CLOSE':o.addOnly?' · ADD':'')+(o.triggered?' ✓':'');
+  if(field==='entry')writeTradeLabel(text,p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last)));
+  else if(field==='level'||field==='limit')writeTradeLabel(text,(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(field==='limit'?'LIMIT':o.kind)+(o.reverseStop?' · REVERSE':o.reduceOnly?' · CLOSE':o.addOnly?' · ADD':'')+(o.triggered?' ✓':''));
   else{
    const q=o?o.qty:field==='target'&&Number.isFinite(p.tp2)?p.tp1Qty:field==='tp2'?p.qty-p.tp1Qty:p.qty;
    const base=o?{...o,entry:o.kind==='Stop-Limit'?o.limit:o.level}:p;
    const stop=['stop','pendingSL'].includes(field),net=signedPnl(base,stop?adversePrice(price,-base.side,base.slippage):price,q);
    const denominator=Number.isFinite(base.initialRiskPerContract)?base.initialRiskPerContract*q:estimatedRisk(base,o?Number.isFinite(o.risk)?base.entry-base.side*o.risk:null:p.stop,q);
-   text.textContent=(stop?'SL':field==='tp2'?'TP2':'TP')+' · '+signedMoney(net)+(denominator>0?' · '+(net/denominator).toFixed(2)+'R':'');
+   writeTradeLabel(text,(stop?'SL':field==='tp2'?'TP2':'TP')+' · '+signedMoney(net)+(denominator>0?' · '+(net/denominator).toFixed(2)+'R':''));
   }
  }
  for(const el of [...root.children])if(!used.has(el.dataset.level)&&labelDrag?.name!==el.dataset.level)el.remove();
