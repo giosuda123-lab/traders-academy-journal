@@ -133,7 +133,7 @@ function renderTradeLabels(y,w,h){
    if(field==='entry'||field==='level'){
     if(field==='entry'||(!o?.reduceOnly&&!o?.addOnly)){add('SL','Add / remove stop loss',()=>changeBracket('stop',currentOrder()));add('TP','Add / remove take profit',()=>changeBracket('target',currentOrder()));}
     if(field==='entry'){add('BE','Break-even',breakEven);add('½','Partial close',()=>$('partial').click());}
-    add('×',field==='entry'?'Close position':'Cancel order',()=>field==='entry'?$('exit').click():cancelPending(currentOrder()?.id));
+    add('×',field==='entry'?'Close position':'Cancel order',()=>{if(field==='entry')$('exit').click();else{const item=currentOrder();if(item)cancelPending(item.id)}});
    }else if(['stop','target','pendingSL','pendingTP','tp2'].includes(field)){add('×','Remove bracket',()=>{if(field==='tp2'){state.position.tp2=null;state.position.tp1Qty=0;refresh()}else changeBracket(['stop','pendingSL'].includes(field)?'stop':'target',currentOrder())});}
    if(field!=='entry'){text.style.cursor='ns-resize';text.onpointerdown=e=>{e.preventDefault();e.stopPropagation();pause();labelDrag={name,scale,original:bracketLevels()[name],pointer:e.pointerId};text.setPointerCapture(e.pointerId)};
     text.onpointermove=e=>{if(labelDrag?.name!==name)return;const rect=canvas.getBoundingClientRect();setBracketLevel(name,labelDrag.scale.price(e.clientY-rect.top));queueDraw()};
