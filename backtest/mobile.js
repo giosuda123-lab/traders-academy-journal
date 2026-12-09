@@ -27,7 +27,7 @@ function setupMobileWorkspace(){
   if(state){if(mobile&&!researchMode&&count>45){count=defaultChartCount();offset=initialOffset()}draw()}
  }
  const oldTicket=$('ticket').onclick,oldCollapse=$('collapse').onclick;
- $('ticket').onclick=()=>{if(!mobile)return oldTicket();if(researchMode)return;if(ticket.hidden){ticket.hidden=false;root.classList.remove('ticket-closed');root.classList.add('mobile-ticket-open')}else closeTicket()};
+ $('ticket').onclick=()=>{if(!mobile)return oldTicket();closeMenu();if(researchMode)return;if(ticket.hidden){ticket.hidden=false;root.classList.remove('ticket-closed');root.classList.add('mobile-ticket-open')}else closeTicket()};
  $('collapse').onclick=()=>{if(!mobile)return oldCollapse();$('log').hidden=!$('log').hidden;root.classList.toggle('mobile-log-open',!$('log').hidden);$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel'};
  $('mobileTicketClose').onclick=closeTicket;$('mobileBackdrop').onclick=()=>{closeTicket();$('log').hidden=true;root.classList.remove('mobile-log-open');$('collapse').textContent='▴ Panel'};
  $('mobileSettings').onclick=()=>menu.showModal();$('mobileMenuClose').onclick=closeMenu;
@@ -44,7 +44,7 @@ function setupMobileWorkspace(){
  }
  const replay=$('replayBar');
  for(const el of [...replay.children]){
-  if(['play','step','speed','prevDay','nextDay','mobileFit','mobileTrade','mobileOrders'].includes(el.id))continue;
+  if(['play','step','speed','mobileFit','mobileTrade','mobileOrders'].includes(el.id))continue;
   const marker=document.createComment('mobile-replay-control');el.before(marker);slots.push({el,marker});
  }
  function moveControls(){
@@ -61,6 +61,7 @@ function setupMobileWorkspace(){
  canvas.onpointerdown=e=>{
   if(e.pointerType!=='touch'||!mobile)return original.down(e);
   if(!state||!scale||root.inert)return;
+  if(touches.size&&(!first||tool!=='pan'||shapeDrag||drag?.handle))return;
   touches.set(e.pointerId,xy(e));clearHold();
   if(touches.size===2&&tool==='pan'&&!shapeDrag&&!drag?.handle){
    pause();drag=null;cursor=null;inspecting=false;pinch={...pair(),count,offset,vertical};for(const id of touches.keys())canvas.setPointerCapture(id);return;
@@ -89,6 +90,7 @@ function setupMobileWorkspace(){
  };
  function endTouch(e,cancelled){
   if(e.pointerType!=='touch'||!mobile)return (cancelled?original.cancel:original.up)(e);
+  if(!touches.has(e.pointerId))return;
   clearHold();touches.delete(e.pointerId);
   if(pinch){release(e);if(!touches.size){pinch=null;first=null;cursor=null;draw()}return}
   if(held||inspecting){release(e);if(!touches.size){held=false;inspecting=false;first=null;if(cancelled){cursor=null;draw()}}return}
