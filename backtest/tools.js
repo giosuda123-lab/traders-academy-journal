@@ -4,6 +4,31 @@ const cloneShapes=()=>JSON.parse(JSON.stringify(state.shapes));
 function rememberShapes(){undoHistory.push(cloneShapes());if(undoHistory.length>100)undoHistory.shift();redoShapes=[];}
 function selectedItem(){return state?.shapes[selectedShape]}
 function clearSelection(){selectedShape=null;shapeDrag=null;}
+function isRiskShape(item){return item?.type==='long'||item?.type==='short'}
+function riskShapePoints(item){const [entry,stop,target]=item.points,right=Math.max(entry[0]+1,stop[0]);return [entry.slice(),[right,stop[1]],[right,target?target[1]:entry[1]+3*(entry[1]-stop[1])]];}
+function resizeRiskShape(item,original,handle,delta,point){
+ const next=original.map(p=>p.slice()),side=item.type==='long'?1:-1;
+ if(handle==='rr-stop')next[1][1]=point[1];
+ else if(handle==='rr-target')next[2][1]=point[1];
+ else if(handle==='rr-width')next[1][0]=next[2][0]=Math.max(next[0][0]+1,point[0]);
+ else if(handle==='rr-entry'){const dp=point[1]-next[0][1];for(const p of next)p[1]+=dp;next[0][0]=Math.min(next[1][0]-1,point[0]);}
+ else if(handle===-1)for(const p of next){p[0]+=delta[0];p[1]+=delta[1];}
+ if((next[0][1]-next[1][1])*side<=0||(next[2][1]-next[0][1])*side<=0||next[1][0]<=next[0][0])return null;
+ return next;
+}
+function riskShapePixels(item){
+ const [[x,y],[z,sl],[,tp]]=riskShapePoints(item).map(([i,p])=>[scale.xAt(item.coordinate==='time'?scale.indexForStamp(i):i),scale.y(p)]);
+ return {x,z,y,sl,tp,handles:[['rr-entry',x,y],['rr-width',z,y],['rr-stop',x,sl],['rr-target',x,tp]]};
+}
+function syncShapeActions(){
+ const el=$('shapeActions'),item=selectedItem();
+ if(!item||!scale||!mobileWorkspace()){el.hidden=true;return;}
+ const p=shapePixels(item);if(!p.length||p.some(v=>!Number.isFinite(v[0])||!Number.isFinite(v[1]))){el.hidden=true;return}
+ el.hidden=false;const x=Math.min(...p.map(v=>v[0])),y=Math.min(...p.map(v=>v[1]));
+ el.style.left=Math.max(2,Math.min(canvas.clientWidth-el.offsetWidth-3,x))+'px';el.style.top=Math.max(2,Math.min(canvas.clientHeight-el.offsetHeight-24,y-el.offsetHeight-8))+'px';
+ $('shapeActionLock').textContent=item.locked?'Unlock':'Lock';
+}
+
 function shapePixels(item){return item.points.map(([i,p])=>[scale.xAt(item.coordinate==='time'?scale.indexForStamp(i):i),scale.y(p)]);}
 function distanceSegment(x,y,x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,q=dx*dx+dy*dy;const t=q?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/q)):0;return Math.hypot(x-x1-t*dx,y-y1-t*dy)}
 function drawingTemplates(){try{return JSON.parse(localStorage.getItem((userKey||'es')+':drawing-templates')||'{}')}catch{return {}}}
@@ -52,6 +77,7 @@ function setupTools(){
   $('lockShape').onclick=()=>{const item=selectedItem();if(!item)return;rememberShapes();item.locked=!item.locked;$('lockShape').textContent=item.locked?'Unlock':'Lock';refresh()};
   $('objectTree').onclick=()=>{if(!state)return;renderObjectTree();$('objectDialog').showModal()};
   $('objectClose').onclick=()=>$('objectDialog').close();
+  $('shapeActionDelete').onclick=()=>$('deleteShape').click();$('shapeActionLock').onclick=()=>$('lockShape').click();$('shapeActionSettings').onclick=()=>{$('inspector').hidden=!$('inspector').hidden};
   $('editText').onclick=()=>{const item=selectedItem();if(item?.type!=='text')return;const text=prompt('Text',item.text);if(text===null)return;rememberShapes();item.text=text.slice(0,200);refresh()};
   $('saveDrawingTemplate').onclick=()=>{
     if(!state)return;const item=selectedItem(),type=item?.type||tool;if(type==='pan')return;
@@ -79,7 +105,8 @@ function renderObjectTree(){
 function selectShape(i){
  selectedShape=i;tool='pan';
  const item=selectedItem();if(!item)return;
- $('inspector').hidden=false;$('activeTool').textContent=item.type;
+ if(isRiskShape(item))item.points=riskShapePoints(item);
+ $('inspector').hidden=mobileWorkspace();$('activeTool').textContent=item.type;
  $('ink').value=item.color||'#397cf6';$('width').value=String(item.width||2);$('dash').value=item.dash||'solid';$('fontSize').value=String(item.font||13);
  $('fontSize').hidden=item.type!=='text';$('dash').hidden=$('width').hidden=item.type==='text';
  updateDrawingTemplates();$('deleteShape').hidden=$('lockShape').hidden=false;$('editText').hidden=item.type!=='text';$('lockShape').textContent=item.locked?'Unlock':'Lock';
@@ -90,8 +117,13 @@ function hitShape(e){
  for(let i=state.shapes.length-1;i>=0;i--){
   const item=state.shapes[i];if(item.hidden||item.legacyFrame&&item.legacyFrame!==+$('frame').value)continue;
   if(item.coordinate==='time'&&item.points.some(([stamp])=>scale.indexForStamp(stamp)===null))continue;
+  if(isRiskShape(item)){
+   const r=riskShapePixels(item),tol=mobileWorkspace()?16:9;
+   if(selectedShape===i&&!item.locked){const hit=r.handles.find(([,a,b])=>Math.hypot(x-a,y-b)<tol);if(hit)return {i,handle:hit[0]};}
+   if(x>=Math.min(r.x,r.z)-tol&&x<=Math.max(r.x,r.z)+tol&&y>=Math.min(r.sl,r.tp)-tol&&y<=Math.max(r.sl,r.tp)+tol)return {i,handle:-1};continue;
+  }
   const p=shapePixels(item);const [[x1,y1],[x2,y2]]=p;
-  if(selectedShape===i&&!item.locked){const handle=p.findIndex(([a,b])=>Math.hypot(x-a,y-b)<9);if(handle>=0)return {i,handle}}
+  if(selectedShape===i&&!item.locked){const handle=p.findIndex(([a,b])=>Math.hypot(x-a,y-b)<(mobileWorkspace()?15:9));if(handle>=0)return {i,handle}}
   let d=Infinity;
   if(item.type==='horizontal')d=Math.abs(y-y1);
   else if(item.type==='vertical')d=Math.abs(x-x1);
@@ -99,7 +131,7 @@ function hitShape(e){
   else if(item.type==='text')d=x>=x1-6&&x<x1+Math.max(35,(item.text?.length||0)*9)&&Math.abs(y-y1)<18?0:Infinity;
   else if(item.type==='box')d=Math.min(distanceSegment(x,y,x1,y1,x2,y1),distanceSegment(x,y,x2,y1,x2,y2),distanceSegment(x,y,x2,y2,x1,y2),distanceSegment(x,y,x1,y2,x1,y1));
   else for(let k=1;k<p.length;k++)d=Math.min(d,distanceSegment(x,y,...p[k-1],...p[k]));
-  if(d<8)return {i,handle:-1};
+  if(d<(mobileWorkspace()?13:8))return {i,handle:-1};
  }
  return null;
 }
@@ -130,9 +162,9 @@ function chartPoint(e){
   return [Math.max(scale.firstStamp,scale.stampAt(index)),price];
 }
 function saveShape(shape){
-  rememberShapes();state.shapes.push(shape);
+  rememberShapes();if(isRiskShape(shape))shape.points=riskShapePoints(shape);state.shapes.push(shape);
   draft=null;
-  chooseTool('pan');
+  chooseTool('pan');selectShape(state.shapes.length-1);
   refresh();
 }
 function startTool(e){
@@ -173,6 +205,7 @@ function moveTool(e){
   if(shapeDrag){
     const item=selectedItem(),now=chartPoint(e),delta=now.map((v,i)=>v-shapeDrag.point[i]);
     if(item.coordinate!=='time')delta[0]=scale.indexAt(e.offsetX)-scale.indexForStamp(shapeDrag.point[0]);
+    if(isRiskShape(item)){const point=item.coordinate==='time'?now:[scale.indexAt(e.offsetX),now[1]],next=resizeRiskShape(item,shapeDrag.original,shapeDrag.handle,delta,point);if(next){item.points=next;queueDraw()}return true;}
     const next=shapeDrag.original.map((point,i)=>shapeDrag.handle===-1||shapeDrag.handle===i?point.map((v,k)=>v+delta[k]):point.slice());
     if(item.type==='long'&&next[1][1]>=next[0][1]||item.type==='short'&&next[1][1]<=next[0][1])return true;
     item.points=next;queueDraw();return true;
@@ -189,6 +222,12 @@ function endTool(e){
   if(!draft)return false;
   if(thirdPoint)return true;
   moveTool(e);
+  if(isRiskShape(draft)){
+   const [[x,a],[z,b]]=draft.points,side=draft.type==='long'?1:-1;
+   const stop=(a-b)*side>0?b:a-side*Math.max(.25,Math.abs(a-scale.price(e.offsetY+side*45)));
+   const right=z>x?z:scale.stampAt(scale.indexAt(e.offsetX)+6),sl=tick(stop);
+   draft.points=[[x,a],[Math.max(x+1,right),sl],[Math.max(x+1,right),tick(a+3*(a-sl))]];saveShape(draft);return true;
+  }
   const [[x,a],[z,b]]=draft.points;
   if((draft.type==='long'&&b>=a)||(draft.type==='short'&&b<=a)){
     say('Stop მიუთითე Entry-ის სწორ მხარეს');
@@ -245,18 +284,16 @@ function renderTools(ctx,xAt,y,w,h){
         segment(x,level,z,level);
         ctx.fillText(Math.round(f*1000)/10+'%',x,level-3);
       }
-    }else if(['long','short'].includes(item.type)){
-      const right=Math.max(x+75,z);
-      ctx.fillStyle='#e453603d';
-      ctx.fillRect(x,u,right-x,v-u);
-      ctx.fillStyle='#17ad8038';
-      ctx.fillRect(x,u,right-x,3*(u-v));
-      ctx.fillStyle=item.color;
-      for(const n of [-1,0,1,2,3]){
-        const price=a+n*(a-b);
-        segment(x,y(price),right,y(price));
-        ctx.fillText((n<0?'SL':n===0?'Entry':n+'R')+' '+price,x+3,y(price)-3);
-      }
+    }else if(isRiskShape(item)){
+      const r=riskShapePixels(item),right=Math.max(r.x+1,r.z),targetPrice=riskShapePoints(item)[2][1],risk=Math.abs(a-b),reward=Math.abs(targetPrice-a);
+      ctx.fillStyle='#e453603d';ctx.fillRect(r.x,r.y,right-r.x,r.sl-r.y);
+      ctx.fillStyle='#17ad8038';ctx.fillRect(r.x,r.y,right-r.x,r.tp-r.y);
+      ctx.fillStyle=item.color;segment(r.x,r.y,right,r.y);segment(r.x,r.sl,right,r.sl);segment(r.x,r.tp,right,r.tp);
+      ctx.font=(mobileWorkspace()?10:12)+'px system-ui';
+      ctx.fillText('SL '+b.toFixed(2)+' · '+risk.toFixed(2)+' pts',r.x+3,r.sl-4);
+      ctx.fillText('Entry '+a.toFixed(2)+' · '+(risk>0?(reward/risk).toFixed(2):'—')+'R',r.x+3,r.y-4);
+      ctx.fillText('TP '+targetPrice.toFixed(2)+' · '+reward.toFixed(2)+' pts',r.x+3,r.tp-4);
+      if(item===selectedItem()&&!item.locked){ctx.setLineDash([]);ctx.fillStyle='#fff';ctx.strokeStyle='#397cf6';ctx.lineWidth=1.5;const s=mobileWorkspace()?10:8;for(const [,xx,yy] of r.handles){ctx.fillRect(xx-s/2,yy-s/2,s,s);ctx.strokeRect(xx-s/2,yy-s/2,s,s)}}
     }else{
       segment(x,u,z,v);
       if(item.type==='measure')ctx.fillText((b-a).toFixed(2)+' pts · '+Math.round(Math.abs(j-i))+' bars',x,u-6);
@@ -265,7 +302,7 @@ function renderTools(ctx,xAt,y,w,h){
         for(const delta of [-.45,.45])segment(z,v,z-11*Math.cos(angle+delta),v-11*Math.sin(angle+delta));
       }
     }
-    if(item===selectedItem()&&!item.locked){ctx.setLineDash([]);ctx.fillStyle='#ffffff';ctx.strokeStyle='#397cf6';for(const [index,price] of points){ctx.beginPath();ctx.arc(xAt(index),y(price),4,0,Math.PI*2);ctx.fill();ctx.stroke()}}
+    if(item===selectedItem()&&!item.locked&&!isRiskShape(item)){ctx.setLineDash([]);ctx.fillStyle='#ffffff';ctx.strokeStyle='#397cf6';for(const [index,price] of points){ctx.beginPath();ctx.arc(xAt(index),y(price),4,0,Math.PI*2);ctx.fill();ctx.stroke()}}
   }
   ctx.restore();
 }

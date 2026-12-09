@@ -10,6 +10,9 @@ function setupMobileWorkspace(){
  const media=matchMedia('(max-width: 900px) and (pointer: coarse), (max-width: 760px), (max-width: 1100px) and (max-height: 600px) and (pointer: coarse)');
  const root=$('workspace'),nav=root.querySelector('nav'),menu=$('mobileMenu'),drawings=$('mobileDrawings'),ticket=$('ticketPanel');
  let mobile=false,prior=null,crosshair=false;
+ const editable=el=>!!el?.closest?.('input,textarea,select,[contenteditable=true]');
+ root.addEventListener('selectstart',e=>{if(mobile&&!editable(e.target))e.preventDefault()});
+ root.addEventListener('contextmenu',e=>{if(mobile&&!editable(e.target)){e.preventDefault();e.stopPropagation()}},true);
  const closeMenu=()=>{if(menu.open)menu.close()};
  const closeTicket=()=>{ticket.hidden=true;root.classList.add('ticket-closed');root.classList.remove('mobile-ticket-open')};
  function layout(){
@@ -31,9 +34,9 @@ function setupMobileWorkspace(){
  $('collapse').onclick=()=>{if(!mobile)return oldCollapse();$('log').hidden=!$('log').hidden;root.classList.toggle('mobile-log-open',!$('log').hidden);$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel'};
  $('mobileTicketClose').onclick=closeTicket;$('mobileBackdrop').onclick=()=>{closeTicket();$('log').hidden=true;root.classList.remove('mobile-log-open');$('collapse').textContent='▴ Panel'};
  $('mobileSettings').onclick=()=>menu.showModal();$('mobileMenuClose').onclick=closeMenu;
- $('mobileDraw').onclick=()=>{const grid=$('mobileDrawGrid');grid.replaceChildren();for(const original of $('tools').querySelectorAll('button')){const b=document.createElement('button');b.type='button';const icon=document.createElement('strong'),label=document.createElement('span');icon.textContent=original.textContent;label.textContent=original.title;b.append(icon,label);b.classList.toggle('active',original.getAttribute('aria-pressed')==='true');b.onclick=()=>{drawings.close();original.click()};grid.append(b)}drawings.showModal()};
+ $('mobileDraw').onclick=()=>{const grid=$('mobileDrawGrid');grid.replaceChildren();for(const original of $('tools').querySelectorAll('button')){const b=document.createElement('button');b.type='button';const icon=document.createElement('strong'),label=document.createElement('span');icon.textContent=original.textContent;label.textContent=original.title;b.append(icon,label);b.classList.toggle('active',original.getAttribute('aria-pressed')==='true');b.onclick=()=>{drawings.close();crosshair=false;$('mobileCrosshair').setAttribute('aria-pressed','false');cursor=null;original.click()};grid.append(b)}drawings.showModal()};
  $('mobileDrawClose').onclick=()=>drawings.close();
- $('mobileCrosshair').onclick=()=>{crosshair=!crosshair;$('mobileCrosshair').setAttribute('aria-pressed',String(crosshair));if(crosshair){cancelTool();chooseTool('pan')}else{cursor=null;draw()}};
+ $('mobileCrosshair').onclick=()=>{crosshair=!crosshair;$('mobileCrosshair').setAttribute('aria-pressed',String(crosshair));if(crosshair){cancelTool();chooseTool('pan')}else{cursor=null;$('chartMenu').hidden=true;draw()}};
  $('mobileTrade').onclick=()=>$('ticket').click();$('mobileOrders').onclick=()=>$('collapse').click();
  $('mobileFit').onclick=()=>$('fit').click();
  // Keep original controls and IDs; temporarily move less-used controls into a modal on mobile.
@@ -58,8 +61,10 @@ function setupMobileWorkspace(){
  const xy=e=>({x:e.offsetX,y:e.offsetY});
  const pair=()=>{const [a,b]=[...touches.values()];return {centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)}};
  const release=e=>{if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId)};
+ canvas.addEventListener('touchstart',e=>{if(mobile&&e.cancelable)e.preventDefault()},{passive:false});
  canvas.onpointerdown=e=>{
   if(e.pointerType!=='touch'||!mobile)return original.down(e);
+  if(e.cancelable)e.preventDefault();
   if(!state||!scale||root.inert)return;
   if(touches.size&&(!first||tool!=='pan'||shapeDrag||drag?.handle||held))return;
   touches.set(e.pointerId,xy(e));clearHold();
@@ -68,12 +73,12 @@ function setupMobileWorkspace(){
   }
   if(touches.size>1)return;
   held=false;first={...xy(e),id:e.pointerId};
-  if(crosshair&&tool==='pan'&&e.offsetX>=plotLeft()&&e.offsetX<plotRight(canvas.clientWidth)){
-   inspecting=true;canvas.setPointerCapture(e.pointerId);cursor=xy(e);queueDraw();return;
+  if(crosshair&&tool==='pan'&&!hitShape(e)&&e.offsetX>=plotLeft()&&e.offsetX<plotRight(canvas.clientWidth)){
+   pause();$('chartMenu').hidden=true;inspecting=true;canvas.setPointerCapture(e.pointerId);cursor=xy(e);queueDraw();return;
   }
   original.down(e);
   if(tool==='pan'&&drag&&!drag.axis&&!drag.handle&&!shapeDrag){
-   hold=setTimeout(()=>{hold=null;if(touches.size!==1||!first||!drag||drag.handle)return;drag=null;held=true;cursor={x:first.x,y:first.y};canvas.oncontextmenu({preventDefault(){},offsetX:first.x,offsetY:first.y});queueDraw()},480);
+   hold=setTimeout(()=>{hold=null;if(touches.size!==1||!first||!drag||drag.handle)return;drag=null;crosshair=true;$('mobileCrosshair').setAttribute('aria-pressed','true');inspecting=true;cursor={x:first.x,y:first.y};queueDraw()},420);
   }
  };
  canvas.onpointermove=e=>{
@@ -98,5 +103,5 @@ function setupMobileWorkspace(){
   first=null;(cancelled?original.cancel:original.up)(e);
  }
  canvas.onpointerup=e=>endTouch(e,false);canvas.onpointercancel=e=>endTouch(e,true);
- canvas.onpointerleave=e=>{if(e.pointerType==='touch'&&mobile&&touches.size)return;original.leave(e)};
+ canvas.onpointerleave=e=>{if(e.pointerType==='touch'&&mobile&&(touches.size||crosshair))return;original.leave(e)};
 }

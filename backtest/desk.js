@@ -19,9 +19,9 @@ function updatePanel(){
   const {position:p,order:o,trades}=state;
   for(const button of document.querySelectorAll('[data-tab]')){
     button.setAttribute('aria-pressed',button.dataset.tab===tab);
-    button.querySelector('b').textContent=({open:+!!p,pending:+!!o,history:trades.length,orders:state.orderHistory?.length||0})[button.dataset.tab];
+    button.querySelector('b').textContent=({open:+!!p,pending:pendingOrders(state).length,history:trades.length,orders:state.orderHistory?.length||0})[button.dataset.tab];
   }
-  const items=tab==='open'?(p?[p]:[]):tab==='pending'?(o?[o]:[]):tab==='orders'?(state.orderHistory||[]).slice().reverse():trades.slice().reverse();
+  const items=tab==='open'?(p?[p]:[]):tab==='pending'?pendingOrders(state):tab==='orders'?(state.orderHistory||[]).slice().reverse():trades.slice().reverse();
   const table=$('ledger');
   const stamp=[key,tab,trades.length,$('zone').value].join('|');
   if(tab==='history'&&table.dataset.stamp===stamp&&table.lastTrade===trades.at(-1))return;
@@ -40,6 +40,7 @@ function updatePanel(){
     fields.forEach((value,i)=>{
       const cell=row.insertCell();
       cell.textContent=value;
+      if(tab==='pending'&&i===10){const cancel=document.createElement('button');cancel.textContent='× Cancel';cancel.title='Cancel this order';cancel.onclick=()=>cancelPending(item.id);cell.append(cancel);}
       if(i===1||i===11&&net!=null)cell.className=(i===1?item.side:net)>=0?'positive':'negative';
     });
     body.append(row);

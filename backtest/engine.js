@@ -66,9 +66,71 @@ function newPosition(order,price,time){
  return p;
 }
 function excursion(p,price){const n=(price-p.entry)*p.side;p.maePoints=Math.max(p.maePoints||0,-n);p.mfePoints=Math.max(p.mfePoints||0,n)}
-function cancelReduction(state,time,reason){
- if(state.order?.reduceOnly||state.order?.addOnly){state.orderHistory?.push({...state.order,status:'Cancelled',eventTime:time,reason});state.order=null;}
+
+function pendingOrders(state){return [state.order,...(state.extraOrders||[])].filter(Boolean)}
+function setPendingOrders(state,orders){state.order=orders[0]||null;state.extraOrders=orders.slice(1)}
+function removePending(state,order){setPendingOrders(state,pendingOrders(state).filter(o=>o!==order))}
+function cancelPendingWhere(state,time,reason,predicate=()=>true,status='Cancelled'){
+ const orders=pendingOrders(state);
+ for(const o of orders)if(predicate(o))state.orderHistory?.push({...o,status,eventTime:time,reason});
+ setPendingOrders(state,orders.filter(o=>!predicate(o)));
 }
+function managedPending(o){return o.reduceOnly||o.addOnly||o.reverseStop}
+function processMultiMinute(state,[time,open,high,low,close]){
+ const path=state.position?.side===-1?[open,high,low,close]:[open,low,high,close];
+ const blocked=new Set();let targetBlocked=null;
+ function candidates(from,to){
+  const items=[];
+  function add(kind,level,above,order=null,priority=2){
+   if(!Number.isFinite(level))return;
+   if(above?from>=level:from<=level)items.push({kind,at:from,order,priority});
+   else if(above?to>=level:to<=level)items.push({kind,at:level,order,priority});
+  }
+  const p=state.position;
+  if(p){add('sl',p.stop,p.side===-1,null,0);if(targetBlocked!==p)add('tp',p.target,p.side===1,null,1);}
+  for(const o of pendingOrders(state)){
+   if(blocked.has(o))continue;
+   if(managedPending(o)&&(!p||p.symbol!==o.symbol||(o.addOnly?p.side!==o.side:p.side===o.side))){items.push({kind:'cancel',at:from,order:o,priority:0});continue;}
+   if(o.kind==='Stop-Limit'&&!o.triggered)add('trigger',o.level,o.side===1,o);
+   else if(o.kind==='Stop')add('stop',o.level,o.side===1,o);
+   else add('limit',o.kind==='Stop-Limit'?o.limit:o.level,o.side===-1,o);
+  }
+  return items.sort((a,b)=>Math.abs(a.at-from)-Math.abs(b.at-from)||a.priority-b.priority);
+ }
+ function event(ev,atOpen){
+  const {kind,at,order:o}=ev,p=state.position;
+  if(p){excursion(p,at);p.excursionApprox=true;}
+  if(kind==='sl'){closeTrade(state,adversePrice(at,-p.side,p.slippage),time,'SL');return}
+  if(kind==='tp'){
+   const partial=Number.isFinite(p.tp2)&&p.tp1Qty>0&&p.tp1Qty<p.qty,next=p.tp2;
+   closeTrade(state,at,time,'TP',partial?p.tp1Qty:p.qty);
+   if(partial&&state.position){state.position.target=next;state.position.tp2=null;state.position.tp1Qty=0;}return;
+  }
+  if(kind==='trigger'){o.triggered=true;if(!atOpen)blocked.add(o);return}
+  removePending(state,o);
+  function cancel(reason){state.orderHistory?.push({...o,status:'Cancelled',eventTime:time,reason})}
+  if(kind==='cancel'){cancel('No matching position');return}
+  if(p&&p.symbol!==o.symbol){cancel('Instrument mismatch');return}
+  if(managedPending(o)&&(!p||(o.addOnly?p.side!==o.side:p.side===o.side))){cancel('No matching position');return}
+  const fill=kind==='stop'?adversePrice(at,o.side,o.slippage):at;
+  const qty=o.reduceOnly?Math.min(o.qty,p.qty):o.qty;
+  if(Math.abs((p?p.qty*p.side:0)+qty*o.side)>(o.maxQty??Infinity)){cancel('Maximum contracts exceeded at fill');return}
+  if(o.reduceOnly)closeTrade(state,fill,time,kind==='stop'?'Stop exit':'Limit exit',qty);
+  else executeMarket(state,{...o,qty},fill,time,kind==='stop'?'Stop':'Limit');
+  if(state.position){state.position.excursionApprox=true;if(kind==='limit'&&!atOpen&&state.position!==p)targetBlocked=state.position}
+  state.orderHistory?.push({...o,qty,requestedQty:o.qty,status:'Filled',fill,eventTime:time});
+ }
+ let from=open;
+ // Deterministic assumed intraminute path, not observed tick order.
+ for(let i=0;i<path.length;i++){
+  const to=path[i];let guard=pendingOrders(state).length*4+16;
+  while(guard-->0){const ev=candidates(from,to)[0];if(!ev)break;from=ev.at;event(ev,i===0);}
+  if(state.position)excursion(state.position,to);from=to;
+ }
+ if(state.position&&Number.isFinite(close)){excursion(state.position,close);updateProtection(state.position,close)}
+}
+
+function cancelReduction(state,time,reason){cancelPendingWhere(state,time,reason,managedPending)}
 function fillReduction(state,order,fill,time){
  const p=state.position;
  if(!p||p.side===order.side||p.symbol!==order.symbol){cancelReduction(state,time,'No matching position');return;}
@@ -94,7 +156,7 @@ function closeTrade(state,price,time,reason,quantity=state.position?.qty){
  if(qty===p.qty){state.position=null;cancelReduction(state,time,'Position closed');}
  else {p.qty-=qty;if(p.tp1Qty>=p.qty){p.tp2=null;p.tp1Qty=0;}}
 }
-function executeMarket(state,order,price,time){
+function executeMarket(state,order,price,time,reason='Market'){
  const p=state.position;
  if(!p){state.position=newPosition(order,price,time);return}
  if(p.symbol!==order.symbol)throw Error('Instrument mismatch');
@@ -105,8 +167,8 @@ function executeMarket(state,order,price,time){
   // Excursion across changing average entries cannot be reconstructed exactly from aggregate OHLC.
   p.excursionApprox=true;p.qty=total;return;
  }
- const closed=Math.min(p.qty,order.qty);closeTrade(state,price,time,'Market',closed);
- if(order.qty>closed)executeMarket(state,{...order,qty:order.qty-closed},price,time);
+ const closed=Math.min(p.qty,order.qty);closeTrade(state,price,time,reason,closed);
+ if(order.qty>closed)executeMarket(state,{...order,qty:order.qty-closed},price,time,reason);
 }
 function updateProtection(p,close){
  if(!Number.isFinite(close))return;
@@ -153,10 +215,11 @@ function sessionGuard(state,price,time){
  const reason=limits.loss>0&&equityPnL<=-limits.loss?'Daily loss limit':limits.profit>0&&equityPnL>=limits.profit?'Daily profit target':null;
  if(!reason)return false;
  if(pos)closeTrade(state,adversePrice(price,-pos.side,pos.slippage),time,reason);
- if(state.order){state.orderHistory?.push({...state.order,status:'Cancelled',eventTime:time,reason});state.order=null;}
+ cancelPendingWhere(state,time,reason);
  state.guardLocked=reason;return true;
 }
 function processMinute(state,[time,open,high,low,close]){
+ if(state.extraOrders?.length||state.order?.queuedOrder||state.order?.netOrder||state.order?.reverseStop)return processMultiMinute(state,[time,open,high,low,close]);
  let enteredOnLimit=false,intraminute=false,deferredReduction=null,deferredAddition=null;const order=state.order;
  if(order?.reduceOnly){
   const p=state.position;
