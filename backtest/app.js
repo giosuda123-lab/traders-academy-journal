@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=16');
+const worker=new Worker('engine.js?v=17');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -54,6 +54,7 @@ async function init(){
 $('historyRetry').onclick=()=>openSharedHistory(true);
 worker.onerror=()=>historyFail('ისტორიის დამუშავების შეცდომა · განაახლე გვერდი');
 worker.onmessage=({data})=>{
+  if(data.researchStats){renderResearchStats(data);return;}
   if(data.screener){if(data.id===filterRequest)receiveDayFilter(data);return;}
   if(data.history){
     if(data.version!==version)return;
@@ -570,13 +571,34 @@ window.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')$('step').click();
   if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
 });
+const filterGroups=['gap','first','opening','ema','extreme','or'];
+function filterEnabled(id){return $('enable-'+id).checked;}
+function syncFilterUI(){
+ let n=0;
+ for(const id of filterGroups){const on=filterEnabled(id);$('fields-'+id).hidden=!on;if(on)n++;}
+ $('filterResult').textContent=n+' აქტიური ფილტრი';
+}
 function filterValues(){
  const num=(id,min,max)=>{const n=$(id).valueAsNumber;if(!Number.isFinite(n)||n<min||n>max)throw Error('შეამოწმე პარამეტრები');return n};
- const f={gap:$('filterGap').value,minGap:num('filterMinGap',0,100000),first:$('filterFirst').value,direction:$('filterDirection').value,window:num('filterWindow',1,78),run:num('filterRun',0,78),strong:num('filterStrong',0,78),body:num('filterBody',0,100),minDirectional:num('filterCount',0,78),emaSide:$('filterEmaSide').value,emaRun:num('filterEmaRun',1,78),emaFrom:$('filterEmaFrom').value,extreme:$('filterExtreme').value,extremeWindow:num('filterExtremeWindow',1,78)};
- if(![f.window,f.run,f.strong,f.minDirectional,f.emaRun,f.extremeWindow].every(Number.isInteger))throw Error('ბარების რაოდენობა მთელი რიცხვი უნდა იყოს');
- if(f.direction!=='any'&&(f.run>f.window||f.strong>f.run||f.minDirectional>f.window))throw Error('ბარების რაოდენობა საძიებო მონაკვეთს აღემატება');
- if(f.direction==='any')f.minDirectional=0;
+ const integer=(id,min,max)=>{const n=num(id,min,max);if(!Number.isInteger(n))throw Error('ბარების რაოდენობა მთელი რიცხვი უნდა იყოს');return n};
+ const f={gap:'any',minGap:0,first:'any',direction:'any',window:5,run:0,strong:0,body:50,minDirectional:0,emaSide:'any',emaRun:20,emaFrom:'anywhere',extreme:'any',extremeWindow:7,orEnabled:false,orBars:18,adrDays:8,orMax:51};
+ if(filterEnabled('gap')){f.gap=$('filterGap').value;f.minGap=num('filterMinGap',0,100000)}
+ if(filterEnabled('first'))f.first=$('filterFirst').value;
+ if(filterEnabled('opening')){f.direction=$('filterDirection').value;f.window=integer('filterWindow',1,78);f.run=integer('filterRun',0,f.window);f.strong=integer('filterStrong',0,f.run);f.body=num('filterBody',0,100);f.minDirectional=integer('filterCount',0,f.window);}
+ if(filterEnabled('ema')){f.emaSide=$('filterEmaSide').value;f.emaRun=integer('filterEmaRun',1,78);f.emaFrom=$('filterEmaFrom').value;}
+ if(filterEnabled('extreme')){f.extreme=$('filterExtreme').value;f.extremeWindow=integer('filterExtremeWindow',1,78);}
+ if(filterEnabled('or')){f.orEnabled=true;f.orBars=integer('filterORBars',1,78);f.adrDays=integer('filterADRDays',1,60);f.orMax=num('filterORMax',0,1000);}
  return f;
+}
+let statsRequest=0;
+function renderResearchStats(data){
+ if(!researchMode||data.date!==$('date').value||data.id!==statsRequest)return;
+ const root=$('researchStatsContent');root.replaceChildren();
+ const fmt=x=>Number.isFinite(x)?x.toFixed(2):'—';
+ for(const [label,value] of [['Opening range',fmt(data.stats?.range)+' pts'],['ADR',fmt(data.stats?.adr)+' pts'],['OR / ADR',data.stats?fmt(data.stats.ratio)+'%':'—'],['Opening gap',fmt(data.gap)+' pts'],['Day range',fmt(data.dayRange)+' pts'],['Day / ADR',data.stats&&Number.isFinite(data.dayRange)?fmt(data.dayRange/data.stats.adr*100)+'%':'—']]){
+  const box=document.createElement('div'),small=document.createElement('small'),b=document.createElement('strong');small.textContent=label;b.textContent=value;box.append(small,b);root.append(box);
+ }
+ if(data.error)root.textContent=data.error;
 }
 function receiveDayFilter(data){
  $('runFilter').disabled=false;
@@ -590,13 +612,17 @@ function receiveDayFilter(data){
  $('session').value='RTH';$('filterDialog').close();requestDay();
 }
 function setupResearch(){
- $('filterDays').onclick=()=>{$('filterDialog').showModal()};
+ for(const id of filterGroups)$('enable-'+id).onchange=syncFilterUI;
+ syncFilterUI();
+ $('researchSummary').onclick=()=>{if(!researchMode||$('workspace').inert)return;const n=Number($('filterORBars').value),k=Number($('filterADRDays').value);$('researchStatsContent').textContent='იტვირთება…';$('researchStatsDialog').showModal();worker.postMessage({researchStats:true,id:++statsRequest,date:$('date').value,orBars:Number.isInteger(n)&&n>=1&&n<=78?n:18,adrDays:Number.isInteger(k)&&k>=1&&k<=60?k:8})};
+ $('researchStatsClose').onclick=()=>$('researchStatsDialog').close();
+ $('filterDays').onclick=()=>{syncFilterUI();$('filterDialog').showModal()};
  $('filterClose').onclick=()=>$('filterDialog').close();
  $('runFilter').onclick=()=>{try{const filters=filterValues();pause();$('runFilter').disabled=true;$('filterResult').textContent='ძებნა…';worker.postMessage({screener:true,id:++filterRequest,filters})}catch(e){$('filterResult').textContent=e.message}};
- $('clearFilter').onclick=()=>{filterRequest++;$('runFilter').disabled=false;const select=$('date'),old=select.value;filterActive=false;select.replaceChildren(...allReplayDates.map(d=>new Option(d,d)));select.value=allReplayDates.includes(old)?old:allReplayDates[0];$('filterDays').textContent='Day filters';$('filterResult').textContent='ყველა დღე';$('filterDialog').close();requestDay()};
+ $('clearFilter').onclick=()=>{for(const id of filterGroups)$('enable-'+id).checked=false;syncFilterUI();filterRequest++;$('runFilter').disabled=false;const select=$('date'),old=select.value;filterActive=false;select.replaceChildren(...allReplayDates.map(d=>new Option(d,d)));select.value=allReplayDates.includes(old)?old:allReplayDates[0];$('filterDays').textContent='Day filters';$('filterResult').textContent='ყველა დღე';$('filterDialog').close();requestDay()};
  $('researchMode').onchange=()=>{
   if(!state||$('workspace').inert)return;
-  pause();researchMode=$('researchMode').value==='research';
+  pause();statsRequest++;researchMode=$('researchMode').value==='research';
   document.documentElement.dataset.research=researchMode?'yes':'no';
   if(researchMode){blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');}
   openSession();

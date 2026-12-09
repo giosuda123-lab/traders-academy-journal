@@ -162,7 +162,7 @@ function processMinute(state,[time,open,high,low,close]){
  if(Number.isFinite(close)){excursion(p,close);updateProtection(p,close)}
 }
 function buildDayIndex(days){
- const out={};let prev=null,ema=null,warm=0;
+ const out={};let prev=null,ema=null,warm=0;const priorRanges=[];
  for(const date of Object.keys(days).sort()){
   const rows=days[date].filter(r=>r[0]>=570&&r[0]<960);
   if(!rows.length)continue;
@@ -174,13 +174,21 @@ function buildDayIndex(days){
   const full=bars.length===78&&bars.every((b,i)=>b.complete&&b.t===570+i*5);
   const open=bars[0]?.t===570&&rows[0][0]===570?bars[0].o:null;
   const gap=prev&&prev.full&&open!==null?open-prev.close:null;
-  out[date]={date,bars,seed,ready,full,open,gap,prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null};
+  out[date]={date,bars,seed,ready,full,open,gap,priorRanges:priorRanges.slice(),prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null};
   prev={full,close:bars.at(-1).c,high:Math.max(...bars.map(b=>b.h)),low:Math.min(...bars.map(b=>b.l))};
+  if(full){priorRanges.push(prev.high-prev.low);if(priorRanges.length>60)priorRanges.shift();}
  }
  return out;
 }
+function openingRangeStats(d,n=18,lookback=8){
+ const b=d?.bars?.slice(0,n)||[],history=d?.priorRanges?.slice(-lookback)||[];
+ if(b.length!==n||!b.every((x,i)=>x.complete&&x.t===570+i*5)||history.length!==lookback)return null;
+ const high=Math.max(...b.map(x=>x.h)),low=Math.min(...b.map(x=>x.l)),range=high-low,adr=history.reduce((s,x)=>s+x,0)/lookback;
+ return adr>0?{high,low,range,adr,ratio:100*range/adr}:null;
+}
 function matchDay(d,f){
  const b=d.bars;
+ if(f.orEnabled){const x=openingRangeStats(d,f.orBars,f.adrDays);if(!x||x.ratio>f.orMax+1e-9)return false;}
  if(f.extreme&&f.extreme!=='any'){
   if(!d.full)return false;
   const hi=Math.max(...b.map(x=>x.h)),lo=Math.min(...b.map(x=>x.l));
@@ -231,6 +239,7 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
   self.onmessage=async ({data})=>{
     try {
       if (typeof data==='string') return self.postMessage({date:data,rows:days[data],emaSeed:dayIndex[data]?.seed??null});
+      if(data.researchStats){const d=dayIndex[data.date];return self.postMessage({researchStats:true,id:data.id,date:data.date,stats:openingRangeStats(d,data.orBars,data.adrDays),gap:d?.gap??null,dayRange:d?.full?Math.max(...d.bars.map(b=>b.h))-Math.min(...d.bars.map(b=>b.l)):null});}
       if(data.screener){const matches=Object.values(dayIndex).filter(d=>matchDay(d,data.filters)).map(d=>d.date);return self.postMessage({screener:true,id:data.id,matches,total:Object.keys(dayIndex).length});}
       if (data.history) {
         const dates=Object.keys(days);
@@ -253,6 +262,6 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
       const dates=Object.keys(days);
       self.postMessage({attempt:data.attempt,dates,rthDates:dates.filter(d=>days[d].some(r=>r[0]>=570&&r[0]<960)),duplicates:parsed.duplicates});
     }
-    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt,screener:data?.screener,id:data?.id}); }
+    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt,screener:data?.screener,researchStats:data?.researchStats,id:data?.id}); }
   };
 }
