@@ -32,14 +32,26 @@ function getTicket(side){
  const autoBE=$('autoBE').valueAsNumber,trailing=$('trailing').valueAsNumber;
  if(![autoBE,trailing].every(n=>Number.isFinite(n)&&n>=0))return {error:'Check automatic protection'};
  const order={symbol,kind,side,qty,risk,reward,fee,slippage,level,...(kind==='Stop-Limit'?{limit,triggered:false}:{}),tp2Points,tp1Qty,autoBE,trailing,setup:$('setupTag').value.trim(),style:$('tradeStyle').value};
- const planned=newPosition(order,entry,0);
+ let planned=newPosition(order,entry,0),note='';
+ if(p){
+   if(side===p.side){
+     planned={...p,qty:p.qty+qty,entry:(p.entry*p.qty+entry*qty)/(p.qty+qty),fee:((p.fee||0)*p.qty+fee*qty)/(p.qty+qty)};
+     note=' · whole position; existing brackets';
+   }else if(qty<=p.qty){
+     const closePnL=signedPnl(p,entry,qty);
+     return {order,closing:true,closePnL};
+   }else{
+     planned=newPosition({...order,qty:qty-p.qty},entry,0);
+     note=' · new reversed position';
+   }
+ }
  const loss=estimatedRisk(planned),gain=Number.isFinite(planned.target)?signedPnl(planned,planned.target):null;
- return {order,loss,gain,rr:loss>0&&gain!==null?gain/loss:null};
+ return {order,loss,gain,rr:loss>0&&gain!==null?gain/loss:null,note};
 }
 function updateTicket(){
  if(!state)return;
  const out=$('riskPreview');
- const format=(side,name)=>{const x=getTicket(side);if(x.error)return name+' · '+x.error;const {loss,gain,rr,order}=x;return name+' '+order.qty+' · SL '+(loss==null?'—':signedMoney(-loss))+' · TP '+(gain==null?'—':signedMoney(gain))+' · '+(rr==null?'—':rr.toFixed(2)+'R')};
+ const format=(side,name)=>{const x=getTicket(side);if(x.error)return name+' · '+x.error;const {loss,gain,rr,order}=x;if(x.closing)return name+' '+order.qty+' · estimated close '+signedMoney(x.closePnL);return name+' '+order.qty+' · SL '+(loss==null?'—':signedMoney(-loss))+' · TP '+(gain==null?'—':signedMoney(gain))+' · '+(rr==null?'—':rr.toFixed(2)+'R')+(x.note||'')};
  out.textContent=format(1,'BUY')+'\n'+format(-1,'SELL');
  $('riskBudget').disabled=$('sizeMode').value==='qty';
 }
