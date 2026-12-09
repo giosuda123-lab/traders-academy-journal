@@ -26,7 +26,7 @@ function getTicket(side){
   const loss=estimatedRisk(planned),gain=Number.isFinite(planned.target)?signedPnl(planned,planned.target):null;
   return {order,loss,gain,rr:loss>0&&gain!==null?gain/loss:null,note:' · add to existing position; existing brackets'};
  }
- if(position&&kind!=='Market')return {error:'Use a Stop or opposite Limit; closing quantity cannot exceed the open position'};
+ if(position&&kind!=='Market'&&!(kind==='Stop'&&position.side!==side&&riskMode==='qty'&&qty>position.qty))return {error:'Use a Stop or opposite Limit'};
  if(riskMode!=='qty'&&(state?.position||!$('useSL').checked||slUnit==='usd'))return {error:'Risk sizing requires a new position and SL in price, points or ticks'};
  const convert=(n,unit,isStop)=>unit==='price'?(n-entry)*side*(isStop?-1:1):unit==='ticks'?n*.25:unit==='usd'?n/(qty*v):n;
  const risk=$('useSL').checked?convert(sl,slUnit,true):null;
@@ -45,7 +45,7 @@ function getTicket(side){
  if(!Number.isFinite(tp2Points)||tp2Points<0||!Number.isInteger(tp1Qty)||tp1Qty<0||(tp2Points>0&&(reward==null||tp2Points<=reward||tick(tp2Points)!==tp2Points||tp1Qty<1||tp1Qty>=qty)))return {error:'TP2 needs a farther target and TP1 quantity below total'};
  const autoBE=$('autoBE').valueAsNumber,trailing=$('trailing').valueAsNumber;
  if(![autoBE,trailing].every(n=>Number.isFinite(n)&&n>=0))return {error:'Check automatic protection'};
- const order={symbol,kind,side,qty,risk,reward,fee,slippage,level,...(kind==='Stop-Limit'?{limit,triggered:false}:{}),tp2Points,tp1Qty,autoBE,trailing,setup:$('setupTag').value.trim(),style:$('tradeStyle').value};
+ const order={symbol,kind,side,qty,risk,reward,fee,slippage,level,maxQty:cap,...(position&&kind==='Stop'&&side!==position.side&&qty>position.qty?{reverseStop:true}:{}),...(kind==='Stop-Limit'?{limit,triggered:false}:{}),tp2Points,tp1Qty,autoBE,trailing,setup:$('setupTag').value.trim(),style:$('tradeStyle').value};
  let planned=newPosition(order,entry,0),note='';
  if(p){
    if(side===p.side){
@@ -71,26 +71,36 @@ function updateTicket(){
  out.textContent=format(1,'BUY')+'\n'+format(-1,'SELL');
  $('riskBudget').disabled=$('sizeMode').value==='qty';
 }
+function orderForLevel(name){
+ const match=/^ord:([^:]+):(level|limit|pendingSL|pendingTP)$/.exec(name);
+ return match?{order:pendingOrders(state).find(o=>String(o.id)===match[1]),field:match[2]}:null;
+}
 function bracketLevels(){
- const p=state?.position,o=state?.order,l={};
+ const p=state?.position,l={};
  if(p){l.entry=p.entry;if(Number.isFinite(p.stop))l.stop=p.stop;if(Number.isFinite(p.target))l.target=p.target;if(Number.isFinite(p.tp2))l.tp2=p.tp2;}
- if(o){l.level=o.level;if(o.kind==='Stop-Limit')l.limit=o.limit;const base=o.kind==='Stop-Limit'?o.limit:o.level;if(Number.isFinite(o.risk))l.pendingSL=base-o.side*o.risk;if(Number.isFinite(o.reward))l.pendingTP=base+o.side*o.reward;}
+ if(!state)return l;
+ for(const o of pendingOrders(state)){
+  const prefix='ord:'+o.id+':',base=o.kind==='Stop-Limit'?o.limit:o.level;
+  l[prefix+'level']=o.level;if(o.kind==='Stop-Limit')l[prefix+'limit']=o.limit;
+  if(Number.isFinite(o.risk))l[prefix+'pendingSL']=base-o.side*o.risk;
+  if(Number.isFinite(o.reward))l[prefix+'pendingTP']=base+o.side*o.reward;
+ }
  return l;
 }
 function setBracketLevel(name,n){
- const p=state.position,o=state.order,last=currentQuote();if(!Number.isFinite(n)||n<=0)return false;
+ const p=state.position,parsed=orderForLevel(name),o=parsed?.order,last=currentQuote();if(!Number.isFinite(n)||n<=0)return false;
+ if(parsed){name=parsed.field;if(!o)return false;}
  if(name==='level'&&o&&!o.triggered&&(n-last)*o.side*(o.kind==='Limit'?-1:1)>0&&(o.kind!=='Stop-Limit'||(o.limit-n)*o.side>=0)){o.level=n;return true}
  if(name==='limit'&&o&&(n-o.level)*o.side>=0){o.limit=n;return true}
  if((name==='pendingSL'||name==='pendingTP')&&o){const base=o.kind==='Stop-Limit'?o.limit:o.level;const delta=(n-base)*o.side*(name==='pendingSL'?-1:1);if(delta>0){o[name==='pendingSL'?'risk':'reward']=delta;return true}}
  if(p&&['stop','target','tp2'].includes(name)&&(n-last)*p.side*(name==='stop'?-1:1)>0){
-   if(name==='target'&&Number.isFinite(p.tp2)&&(p.tp2-n)*p.side<=0)return false;
-   if(name==='tp2'&&Number.isFinite(p.target)&&(n-p.target)*p.side<=0)return false;
-   p[name]=n;return true;
- }
- return false;
+  if(name==='target'&&Number.isFinite(p.tp2)&&(p.tp2-n)*p.side<=0)return false;
+  if(name==='tp2'&&Number.isFinite(p.target)&&(n-p.target)*p.side<=0)return false;
+  p[name]=n;return true;
+ }return false;
 }
-function changeBracket(name){
- const p=state.position,o=state.order,last=currentQuote();const item=p||o;if(!item)return;
+function changeBracket(name,order=null){
+ const p=order?null:state.position,item=order||p,last=currentQuote();if(!item)return;
  const field=p?name:name==='stop'?'risk':'reward';
  if(Number.isFinite(item[field])){item[field]=null;if(name==='target'&&p){p.tp2=null;p.tp1Qty=0}}
  else if(p){const distance=name==='stop'?4:8;item[field]=tick(last+item.side*(name==='stop'?-1:1)*distance)}
@@ -104,47 +114,49 @@ function breakEven(){
  if(!setBracketLevel('stop',n))return say('Break-even requires sufficient favorable movement');
  refresh();
 }
-function cancelPending(){
- if(!state.order)return;const b=revealed().at(-1);state.orderHistory.push({...state.order,status:'Cancelled',eventTime:b.rows.at(-1)[0]});state.order=null;refresh();
+function cancelPending(id=null){
+ if(!state.order)return;const b=revealed().at(-1);cancelPendingWhere(state,b.rows.at(-1)[0],'User cancelled',o=>id===null||String(o.id)===String(id));refresh();
 }
 function renderTradeLabels(y,w,h){
- const root=$('tradeLabels'),p=state.position,o=state.order,last=currentQuote(),levels=bracketLevels();
+ const root=$('tradeLabels'),p=state.position,last=currentQuote(),levels=bracketLevels();
  const items=Object.entries(levels).map(([name,price])=>({name,price,top:y(price)})).filter(x=>x.top>=10&&x.top<h-24).sort((a,b)=>a.top-b.top);
  const used=new Set();let previous=-100;
  for(const item of items){
-  const {name,price}=item;used.add(name);let el=root.querySelector('[data-level="'+name+'"]');
+  const {name,price}=item,parsed=orderForLevel(name),field=parsed?.field||name,o=parsed?.order;
+  if(parsed&&!o)continue;
+  used.add(name);let el=root.querySelector('[data-level="'+name+'"]');
   if(!el){el=document.createElement('div');el.className='trade-label';el.dataset.level=name;
    const text=document.createElement('span');text.className='trade-label-text';el.append(text);
    const controls=document.createElement('span');controls.className='trade-label-actions';el.append(controls);
    const add=(label,tip,action)=>{const b=document.createElement('button');b.textContent=label;b.title=tip;b.onclick=action;controls.append(b)};
-   if(name==='entry'||name==='level'){
-     if(name==='entry'||(!o?.reduceOnly&&!o?.addOnly)){add('SL','Add / remove stop loss',()=>changeBracket('stop'));
-     add('TP','Add / remove take profit',()=>changeBracket('target'));}
-     if(name==='entry'){add('BE','Move stop to net break-even',breakEven);add('½','Partial close using ticket quantity',()=>$('partial').click());}
-     add('×',name==='entry'?'Close position':'Cancel pending order',()=>name==='entry'?$('exit').click():cancelPending());
-   }else if(['stop','target','pendingSL','pendingTP','tp2'].includes(name)){add('×','Remove bracket',()=>{if(name==='tp2'){state.position.tp2=null;state.position.tp1Qty=0;refresh()}else changeBracket(['stop','pendingSL'].includes(name)?'stop':'target')});}
-   if(name!=='entry'){text.style.cursor='ns-resize';text.onpointerdown=e=>{e.preventDefault();e.stopPropagation();pause();labelDrag={name,scale,original:bracketLevels()[name],pointer:e.pointerId};text.setPointerCapture(e.pointerId)};
-   text.onpointermove=e=>{if(labelDrag?.name!==name)return;const rect=canvas.getBoundingClientRect();setBracketLevel(name,labelDrag.scale.price(e.clientY-rect.top));queueDraw()};
-   text.onpointerup=()=>{if(labelDrag?.name===name){labelDrag=null;refresh()}};
-   text.onpointercancel=()=>{if(labelDrag?.name===name){setBracketLevel(name,labelDrag.original);labelDrag=null;refresh()}};}
+   const currentOrder=()=>orderForLevel(name)?.order;
+   if(field==='entry'||field==='level'){
+    if(field==='entry'||(!o?.reduceOnly&&!o?.addOnly)){add('SL','Add / remove stop loss',()=>changeBracket('stop',currentOrder()));add('TP','Add / remove take profit',()=>changeBracket('target',currentOrder()));}
+    if(field==='entry'){add('BE','Break-even',breakEven);add('½','Partial close',()=>$('partial').click());}
+    add('×',field==='entry'?'Close position':'Cancel order',()=>field==='entry'?$('exit').click():cancelPending(currentOrder()?.id));
+   }else if(['stop','target','pendingSL','pendingTP','tp2'].includes(field)){add('×','Remove bracket',()=>{if(field==='tp2'){state.position.tp2=null;state.position.tp1Qty=0;refresh()}else changeBracket(['stop','pendingSL'].includes(field)?'stop':'target',currentOrder())});}
+   if(field!=='entry'){text.style.cursor='ns-resize';text.onpointerdown=e=>{e.preventDefault();e.stopPropagation();pause();labelDrag={name,scale,original:bracketLevels()[name],pointer:e.pointerId};text.setPointerCapture(e.pointerId)};
+    text.onpointermove=e=>{if(labelDrag?.name!==name)return;const rect=canvas.getBoundingClientRect();setBracketLevel(name,labelDrag.scale.price(e.clientY-rect.top));queueDraw()};
+    text.onpointerup=()=>{if(labelDrag?.name===name){labelDrag=null;refresh()}};
+    text.onpointercancel=()=>{if(labelDrag?.name===name){setBracketLevel(name,labelDrag.original);labelDrag=null;refresh()}};}
    root.append(el);
   }
   const top=Math.min(h-25,Math.max(13,item.top,previous+22));previous=top;
-  el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(name)?'stop':['target','tp2','pendingTP'].includes(name)?'target':(name==='level'||name==='limit'?o:p||o)?.side===-1?'sell':'entry';
+  el.style.top=top+'px';el.style.right=referenceChart?'10%':'78px';el.dataset.kind=['stop','pendingSL'].includes(field)?'stop':['target','tp2','pendingTP'].includes(field)?'target':(o||p)?.side===-1?'sell':'entry';
   const text=el.firstElementChild;
-  if(name==='entry')text.textContent=referenceChart?p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last)):(p.side===1?'BUY ':'SELL ')+p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
-  else if(name==='level'||name==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(name==='limit'?'LIMIT':o.kind)+(o.reduceOnly?' · CLOSE':o.addOnly?' · ADD':'')+(o.triggered?' ✓':'');
+  if(field==='entry')text.textContent=p.qty+' '+p.symbol+' · '+signedMoney(signedPnl(p,last));
+  else if(field==='level'||field==='limit')text.textContent=(o.side===1?'BUY ':'SELL ')+o.qty+' '+o.symbol+' · '+(field==='limit'?'LIMIT':o.kind)+(o.reverseStop?' · REVERSE':o.reduceOnly?' · CLOSE':o.addOnly?' · ADD':'')+(o.triggered?' ✓':'');
   else{
-    const q=p?name==='target'&&Number.isFinite(p.tp2)?p.tp1Qty:name==='tp2'?p.qty-p.tp1Qty:p.qty:o.qty;
-    const base=p||{...o,entry:o.kind==='Stop-Limit'?o.limit:o.level};
-    const stop=['stop','pendingSL'].includes(name);
-    const net=signedPnl(base,stop?adversePrice(price,-base.side,base.slippage):price,q);
-    const denominator=Number.isFinite(base.initialRiskPerContract)?base.initialRiskPerContract*q:estimatedRisk(base,p?p.stop:Number.isFinite(o.risk)?base.entry-base.side*o.risk:null,q);
-    text.textContent=(stop?'SL':name==='tp2'?'TP2':'TP')+' · '+signedMoney(net)+(denominator>0?' · '+(net/denominator).toFixed(2)+'R':'');
+   const q=o?o.qty:field==='target'&&Number.isFinite(p.tp2)?p.tp1Qty:field==='tp2'?p.qty-p.tp1Qty:p.qty;
+   const base=o?{...o,entry:o.kind==='Stop-Limit'?o.limit:o.level}:p;
+   const stop=['stop','pendingSL'].includes(field),net=signedPnl(base,stop?adversePrice(price,-base.side,base.slippage):price,q);
+   const denominator=Number.isFinite(base.initialRiskPerContract)?base.initialRiskPerContract*q:estimatedRisk(base,o?Number.isFinite(o.risk)?base.entry-base.side*o.risk:null:p.stop,q);
+   text.textContent=(stop?'SL':field==='tp2'?'TP2':'TP')+' · '+signedMoney(net)+(denominator>0?' · '+(net/denominator).toFixed(2)+'R':'');
   }
  }
  for(const el of [...root.children])if(!used.has(el.dataset.level)&&labelDrag?.name!==el.dataset.level)el.remove();
 }
+
 function showAnalytics(){
  const x=tradeStats(state.trades,state.capital),root=$('analyticsMetrics');root.replaceChildren();
  const entries=[['Net profit',signedMoney(x.net)],['Win rate',(x.winRate*100).toFixed(1)+'%'],['Profit factor',x.profitFactor===null?'—':x.profitFactor===Infinity?'∞':x.profitFactor.toFixed(2)],['Expectancy',signedMoney(x.expectancy)],['Average win',money(x.avgWin)],['Average loss',money(x.avgLoss)],['Realized max DD',money(x.drawdown)],['Closed fills',String(x.count)]];
@@ -188,7 +200,7 @@ function setupPremium(){
  $('dailyLoss').onchange=$('dailyProfit').onchange=changeLimits;
  for(const id of ['qty','kind','symbol','level','limitPrice','risk','reward','fee','slippage','slUnit','tpUnit','sizeMode','riskBudget','useSL','useTP','maxContracts','tp2Points','tp1Qty','autoBE','trailing'])$(id).addEventListener('input',updateTicket);
  $('analytics').onclick=()=>{if(state)showAnalytics()};$('analyticsClose').onclick=()=>$('analyticsDialog').close();
- $('be').onclick=breakEven;$('cancelOrders').onclick=cancelPending;
+ $('be').onclick=breakEven;$('cancelOrders').onclick=()=>cancelPending();
  $('reverse').onclick=()=>{if(!state?.position||state.guardLocked||state.order)return;const p=state.position,last=currentQuote(),time=revealed().at(-1).rows.at(-1)[0];const order={...p,kind:'Market',qty:p.qty*2,side:-p.side,risk:p.risk,reward:p.reward};executeMarket(state,order,adversePrice(last,order.side,p.slippage),time);state.orderHistory.push({...order,status:'Filled',eventTime:time});refresh()};
  const dateMove=delta=>{const select=$('date'),next=select.selectedIndex+delta;if(next>=0&&next<select.options.length){blindDay=false;select.classList.remove('blind');select.disabled=false;select.selectedIndex=next;requestDay()}};
  $('prevDay').onclick=()=>dateMove(-1);$('nextDay').onclick=()=>dateMove(1);
