@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=15');
+const worker=new Worker('engine.js?v=16');
 let past=[],before,version=0,loading=false;
 function loadEarlier(){
   if(!before||loading)return;
@@ -352,7 +352,7 @@ function activeIndicatorSeries(){
  if(indicatorCache?.signature===signature)return indicatorCache.series;
  const known=[...past,...revealed()];
  const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);
- if(item.kind==='EMA'&&item.period===20&&$('session').value==='RTH'&&+$('frame').value===5){let ema=dayEmaSeed;for(let i=0;i<past.length;i++)if(Number.isFinite(past[i].ema20))values[i]=past[i].ema20;for(let i=past.length;i<known.length;i++){const b=known[i];ema=ema===null?b.c:ema+(b.c-ema)*2/21;values[i]=ema;if(b.rows?.length!==5&&i<known.length-1){ema=i===past.length?dayEmaSeed:values[i-1];}}}
+ if(item.kind==='EMA'&&item.period===20&&$('session').value==='RTH'&&+$('frame').value===5){let ema=dayEmaSeed;for(let i=0;i<past.length;i++)if(Number.isFinite(past[i].ema20))values[i]=past[i].ema20;for(let i=past.length;i<known.length;i++){const b=known[i],previousEma=ema;ema=ema===null?b.c:ema+(b.c-ema)*2/21;values[i]=ema;if(i<known.length-1&&!(b.rows?.length===5&&b.rows.every((r,j)=>r[0]===b.t+j))){ema=previousEma;}}}
  let max=1;for(const n of values)if(n>max)max=n;return {...item,values,max}});
  indicatorCache={signature,series};return series;
 }
@@ -572,8 +572,8 @@ window.addEventListener('keydown',e=>{
 });
 function filterValues(){
  const num=(id,min,max)=>{const n=$(id).valueAsNumber;if(!Number.isFinite(n)||n<min||n>max)throw Error('შეამოწმე პარამეტრები');return n};
- const f={gap:$('filterGap').value,minGap:num('filterMinGap',0,100000),first:$('filterFirst').value,direction:$('filterDirection').value,window:num('filterWindow',1,78),run:num('filterRun',0,78),strong:num('filterStrong',0,78),body:num('filterBody',0,100),minDirectional:num('filterCount',0,78),emaSide:$('filterEmaSide').value,emaRun:num('filterEmaRun',1,78),emaFrom:$('filterEmaFrom').value};
- if(![f.window,f.run,f.strong,f.minDirectional,f.emaRun].every(Number.isInteger))throw Error('ბარების რაოდენობა მთელი რიცხვი უნდა იყოს');
+ const f={gap:$('filterGap').value,minGap:num('filterMinGap',0,100000),first:$('filterFirst').value,direction:$('filterDirection').value,window:num('filterWindow',1,78),run:num('filterRun',0,78),strong:num('filterStrong',0,78),body:num('filterBody',0,100),minDirectional:num('filterCount',0,78),emaSide:$('filterEmaSide').value,emaRun:num('filterEmaRun',1,78),emaFrom:$('filterEmaFrom').value,extreme:$('filterExtreme').value,extremeWindow:num('filterExtremeWindow',1,78)};
+ if(![f.window,f.run,f.strong,f.minDirectional,f.emaRun,f.extremeWindow].every(Number.isInteger))throw Error('ბარების რაოდენობა მთელი რიცხვი უნდა იყოს');
  if(f.direction!=='any'&&(f.run>f.window||f.strong>f.run||f.minDirectional>f.window))throw Error('ბარების რაოდენობა საძიებო მონაკვეთს აღემატება');
  if(f.direction==='any')f.minDirectional=0;
  return f;
@@ -582,7 +582,7 @@ function receiveDayFilter(data){
  $('runFilter').disabled=false;
  if(data.error){$('filterResult').textContent=data.error;return}
  $('filterResult').textContent=data.matches.length+' / '+data.total+' RTH დღე';
- if(!data.matches.length)return;
+ if(!data.matches.length){$('filterResult').textContent+=' · არსებული არჩევანი უცვლელია';return;}
  const select=$('date'),old=select.value;
  filterActive=true;select.replaceChildren(...data.matches.map(d=>new Option(d,d)));
  select.value=data.matches.includes(old)?old:data.matches[0];$('filterDays').textContent='Filter · '+data.matches.length;
