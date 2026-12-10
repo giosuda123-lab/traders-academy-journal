@@ -90,3 +90,10 @@ html[data-visual="inspect"] #workspace.mobile-workspace #tools{display:none!impo
 html[data-visual="inspect"] #workspace.mobile-workspace #visualDrawMobile{display:inline-flex}
 html[data-visual="auto"] #workspace #visualDrawMobile,html[data-visual="manual"] #workspace #visualDrawMobile{display:none}
 @media(max-width:400px){html[data-visual="inspect"] #visualBar :is(button,select){padding-inline:3px;font-size:10px;min-height:28px;height:28px}}
+
+/* Keep the drawing rail vertical even on narrow fine-pointer desktop windows. */
+html[data-visual="inspect"] #workspace:not(.mobile-workspace) #tools{grid-column:1;grid-row:1;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+html[data-visual="inspect"] #workspace:not(.mobile-workspace) article{grid-column:2;grid-row:1}
+html[data-visual-sub="yes"] #workspace:not(.mobile-workspace) article{grid-column:1/-1}
+html[data-visual="inspect"] #visualSide{flex-wrap:nowrap}
+@media(max-height:600px){html[data-visual="inspect"] #visualSummaryExpand{min-height:20px;height:20px;padding:0 6px}}
