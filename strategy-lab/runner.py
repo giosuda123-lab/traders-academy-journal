@@ -3,7 +3,7 @@ import csv,gzip,math,statistics,random,json,sys
 from datetime import datetime,timedelta
 from itertools import groupby
 from zoneinfo import ZoneInfo
-from strategy import EMASetup
+from strategy import EMASetup,standard_signal,ii_signal
 from engine import execute_minute,close_position
 
 STRATEGIES={'ema_pullback':EMASetup}
@@ -122,8 +122,10 @@ def monte_carlo(trades,n=300):
         x.sort();return {str(q):x[round((n-1)*q)] for q in (.05,.5,.95)}
     return dict(samples=n,drawdown=qs(dds),losing_streak=qs(streaks),method='IID bootstrap; ignores serial dependence; not a forecast')
 
-def run(path,params=None,progress=lambda x:None):
+def run(path,params=None,progress=lambda x:None,capture=False):
     p=parameters(params or {});quality=dict(rows=0,duplicates=0,conflicting_duplicates=0,conflict_days=set(),skipped=[],shortened=[],sessions=0); setups=[STRATEGIES[p['strategy']](s,p) for s in (1,-1)];ema=None;warm=0;history=[];trades=[];st={'position':None,'order':None};rejected=0;seq=0
+    public_params=dict(p);visual={}
+    if capture:p['trace']=True
     start=hm(p['start']);finish=hm(p['end']);alpha=2/(1+p['ema']);last_day=None
     def update_ema(b):
         nonlocal ema,warm
@@ -139,6 +141,9 @@ def run(path,params=None,progress=lambda x:None):
             for setup in setups:setup.reset()
             history=[]
         st={'position':None,'order':None}
+        journal={'events':[],'ema':[],'ambiguous':[],'start':start,'end':end,'valid':valid}; last_mae=0.;closed_signal_bars=[]
+        def event(kind,t,**data):
+            if capture and active and valid:journal['events'].append(dict(kind=kind,time=t,seq=len(journal['events']),**data))
         source=allrows if p['ema_scope']=='all' else rth
         for b,rr in bars(source,p['frame']):
             within=bool(rr) and start<=minute_of(rr[0][0])<end
@@ -146,29 +151,86 @@ def run(path,params=None,progress=lambda x:None):
             if eligible:
                 for minute in rr:
                     t=minute[0].isoformat(timespec='minutes');m=minute_of(minute[0]);cur=(t,*minute[1:])
-                    if m>=end-p['cutoff']*p['frame'] or (st['order'] and st['order']['expires'] is not None and seq>=st['order']['expires']):st['order']=None
+                    if m>=end-p['cutoff']*p['frame'] or (st['order'] and st['order']['expires'] is not None and seq>=st['order']['expires']):
+                        if st['order']:event('Order Cancelled',t,order=dict(st['order']),reason='Session cutoff' if m>=end-p['cutoff']*p['frame'] else 'Order validity expired')
+                        st['order']=None
                     st,closed,filled,reject=execute_minute(st,cur,p);rejected+=int(reject)
+                    if capture:
+                        log=st.pop('audit_log',[]);chosen=st.pop('audit_path',None);alternatives=st.pop('visual_alternatives',None)
+                        tid=len(trades)+1
+                        if alternatives:journal['ambiguous'].append(dict(time=t,trade_id=tid,ohlc=list(minute[1:5]),chosen=chosen,paths=alternatives))
+                        for row in log:
+                            kind=row['event'];detail={**row,'trade_id':tid,'path':chosen,'ohlc':list(minute[1:5])}
+                            if kind=='entry':
+                                last_mae=0.;event('Order Filled',t,**detail);event('Stop Loss Placed',t,**detail);event('Initial Target Placed',t,**detail)
+                            elif kind=='entry_rejected':event('Order Rejected',t,**detail,reason='Invalid fill risk or position size')
+                            else:
+                                if row['mae'] is not None and row['mae']>last_mae+1e-9:
+                                    last_mae=row['mae'];event('New Actual Risk',t,**detail)
+                                if kind in ('update','return_no_change','schedule','close_no_change'):
+                                    event('Positive Zone Re-entry',t,**detail)
+                                    if kind=='update':event('Target Updated',t,**detail,reason='Actual Risk Updated')
+                                    elif kind=='schedule':event('Target Update Scheduled',t,**detail,reason='Actual Risk Updated; next minute open')
+                                    elif kind=='return_no_change' or kind=='close_no_change':
+                                        a=row['mae'];risk=row['risk'];small=a<=0 or (p['min_mode']=='ticks' and a+1e-9<p['min_ticks']*p['tick']) or (p['min_mode']=='ratio' and a+1e-9<p['min_ratio']*risk)
+                                        event('Target Unchanged',t,**detail,reason='Minimum Actual Risk' if small else 'No new target / not armed')
+                                elif kind=='activate':event('Target Updated',t,**detail,reason='Scheduled target activated at minute open')
+                                elif kind in ('SL','TP'):event('Stop Loss Hit' if kind=='SL' else 'Take Profit Hit',t,**detail)
+                        if closed:event('Position Closed',t,trade_id=tid,price=closed['exit'],mae=closed['mae'],mfe=closed['mfe'],new_tp=closed['target'],reason=closed['exit_reason'],net=closed['net'],initial_r=closed['initial_r'])
                     if filled:
                         side=(closed or st['position'])['side'];next(s for s in setups if s.side==side).fill()
                     if closed:trades.append(dict(closed,id=len(trades)+1,date=day))
                     if m==end-1 and st['position']:
-                        closed=close_position(st['position'],minute[4],t,'Session close',p,p['slippage']*p['tick']);trades.append(dict(closed,id=len(trades)+1,date=day));st['position']=None
+                        closed=close_position(st['position'],minute[4],t,'Session close',p,p['slippage']*p['tick']);event('Position Closed',t,trade_id=len(trades)+1,price=closed['exit'],mae=closed['mae'],mfe=closed['mfe'],new_tp=closed['target'],reason=closed['exit_reason'],net=closed['net'],initial_r=closed['initial_r']);trades.append(dict(closed,id=len(trades)+1,date=day));st['position']=None
                 seq+=1
             if not b:continue
             update_ema(b);b['ema']=ema
+            if capture and active and valid and within:journal['ema'].append([b['time'],ema]);closed_signal_bars.append(b)
             if not eligible or warm<p['ema']:continue
             history=(history+[b])[-3:]
             candidates=[]
+            close_time=(rr[-1][0]+timedelta(minutes=1)).isoformat(timespec='minutes');available=rr[-1][0].isoformat(timespec='minutes')
             for setup in setups:
+                was_armed=setup.armed;was_active=setup.active;was_used=setup.used
                 signal,reset=setup.bar(b,history)
-                if reset and st['order'] and st['order']['side']==setup.side:st['order']=None
+                if capture:
+                    o,h,l,c=b['ohlc'];side=setup.side;r=h-l;body=abs(c-o)/r if r else None;location=((c-l) if side==1 else (h-c))/r if r else None
+                    details=dict(side=side,bar_time=b['time'],available=available,price=c,ema=ema,body=body,closing_location=location,bars_away=setup.distance,pivot=setup.pivot,touch=setup.touch,adverse_extreme=side*setup.extreme if setup.extreme is not None else None)
+                    if reset:event('Setup Reset',close_time,**details,reason='Two bars on opposite side of EMA')
+                    if setup.armed and not was_armed:event('Setup Armed',close_time,**details,away_start=setup.cycle_start)
+                    if setup.active and not was_active:event('EMA Touch',close_time,**details)
+                    if signal:
+                        pb=[x for x in closed_signal_bars if setup.pivot and x['time']>=setup.pivot]
+                        complete=bool(pb and pb[0]['time']==setup.pivot)
+                        event('Signal Detected',close_time,**details,order=dict(signal),pullback_high=max(x['ohlc'][1] for x in pb) if complete else None,pullback_low=min(x['ohlc'][2] for x in pb) if complete else None,pullback_range_basis='Observed closed bars from pivot through signal; not an additional strategy criterion')
+                    elif setup.active and not reset:
+                        reasons=[]
+                        if p['cycle']=='single' and was_used:reasons.append('Cycle already used')
+                        if p['touch_only'] and (l if side==1 else -h)>side*ema:reasons.append('Signal must touch EMA')
+                        if not standard_signal(b,side,p['body'],p['zone']):
+                            if not r:reasons.append('Zero range')
+                            elif side*(c-o)<=0:reasons.append('Standard direction failed')
+                            if body is not None and abs(c-o)+1e-9<p['body']*r:reasons.append('Body below threshold')
+                            if location is not None and location*r+1e-9<(1-p['zone'])*r:reasons.append('Closing location outside zone')
+                        if not ii_signal(history,side,p['ii']):reasons.append('Inside Inside condition failed')
+                        event('Signal Rejected',close_time,**details,reason='; '.join(reasons) or 'Setup not eligible')
+                if reset and st['order'] and st['order']['side']==setup.side:
+                    event('Order Cancelled',close_time,available=available,order=dict(st['order']),reason='Setup reset');st['order']=None
                 if signal:candidates.append(signal)
             if not st['position'] and not st['order'] and minute_of(rr[-1][0])+1<end-p['cutoff']*p['frame'] and len(candidates)==1:
                 st['order']=dict(candidates[0],signal_close=(rr[-1][0]+timedelta(minutes=1)).isoformat(timespec='minutes'),expires=seq+p['pending'] if p['pending'] else None)
+                event('Order Placed',close_time,available=available,order=dict(st['order']),price=st['order']['level'])
+            elif candidates:
+                for candidate in candidates:event('Signal Rejected',close_time,available=available,bar_time=b['time'],order=dict(candidate),price=candidate['level'],reason='Position open' if st['position'] else 'Pending order exists' if st['order'] else 'Session cutoff' if minute_of(rr[-1][0])+1>=end-p['cutoff']*p['frame'] else 'Conflicting candidates')
+        if capture and active and valid:
+            if st['order']:event('Order Cancelled',rth[-1][0].isoformat(timespec='minutes'),order=dict(st['order']),reason='Session end')
+            visual[day]=journal
         if di%10==0:progress(dict(days=di+1,date=day,rows=quality['rows'],trades=len(trades)))
         last_day=day
     quality['conflict_days']=sorted(quality['conflict_days']);quality['last_day']=last_day;quality['rejected_orders']=rejected
-    return dict(params=p,quality=quality,metrics=metrics(trades),groups=groups(trades),monte_carlo=monte_carlo(trades),trades=trades)
+    result=dict(params=public_params,quality=quality,metrics=metrics(trades),groups=groups(trades),monte_carlo=monte_carlo(trades),trades=trades)
+    if capture:result['visual']=dict(version=1,days=visual,assumption='Simulated OHLC paths; sequence within minute, not tick timestamps')
+    return result
 
 def trade_chart(path,params,day,frame=5):
     p=parameters(params);quality=dict(rows=0,duplicates=0,conflicting_duplicates=0,conflict_days=set());ema=None;alpha=2/(p['ema']+1)
