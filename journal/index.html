@@ -395,7 +395,7 @@
   let accounts = (function(){ try { return JSON.parse(localStorage.getItem('tj_accounts_v3')) || []; } catch(e){ return []; } })();
   function persistAccounts(){ try { localStorage.setItem('tj_accounts_v3', JSON.stringify(accounts)); } catch(e){} }
 
-  let filters = { instrument:[], direction:[], outcome:[], setup:[], veto:[], accountId:[], adherence:[], session:[], dateFrom:'', dateTo:'' };
+  let filters = { instrument:[], direction:[], outcome:[], setup:[], veto:[], accountId:[], adherence:[], session:[], actualRiskCategory:[], dateFrom:'', dateTo:'' };
   let openFilterKey = null;
 
   function todayStr(){ return new Date().toISOString().slice(0,10); }
@@ -869,7 +869,7 @@
       setups:[], vetoes:[], marketTags:[], srTags:[], marketNote:'',
       tradeContext:'', tradeContextOther:'',
       entryPrice:'', exitPrice:'', stopPrice:'', targetPrice:'',
-      riskPct:'', riskUsd:'', riskBaseBalance:'', resultR:'', resultPoints:'', pnlUsd:'', outcome:'',
+      riskPct:'', riskUsd:'', riskBaseBalance:'', resultR:'', resultPoints:'', pnlUsd:'', actualRisk:'', actualRiskUnit:'usd', actualRiskSmall:'no', outcome:'',
       planAdherence:'yes', confidence:'', discipline:'', execution:'',
       emotionalState:'', qEntry:'', qRisk:'', qExit:'', qDiscipline:'',
       screenshots:{before:null, entry:null, after:null}, chartAnnotations:{before:[],entry:[],after:[]}, notes:''
@@ -890,6 +890,35 @@
       pct:riskInput!==''&&baseInput!==''&&Number.isFinite(risk)&&risk>0&&Number.isFinite(base)&&base>0?100*risk/base:null,
       rr:riskInput!==''&&pnlInput!==''&&Number.isFinite(risk)&&risk>0&&Number.isFinite(pnl)?pnl/risk:null
     };
+  }
+  function actualRiskNumber(value){
+    if(value===null||value===undefined||String(value).trim()==='')return null;
+    const n=Number(value);return Number.isFinite(n)?n:null;
+  }
+  function actualRiskValue(t){
+    const n=actualRiskNumber(t.actualRisk);
+    return n!==null&&n>=0?n:null;
+  }
+  function actualRiskCategory(t){
+    return t.actualRiskSmall==='yes'?'small':actualRiskValue(t)>0?'numeric':'unknown';
+  }
+  function actualRiskMultiple(t){
+    if(actualRiskCategory(t)!=='numeric')return null;
+    const result=actualRiskNumber(t.actualRiskUnit==='points'?t.resultPoints:t.pnlUsd);
+    const multiple=result===null?null:result/actualRiskValue(t);
+    return Number.isFinite(multiple)?multiple:null;
+  }
+  function actualRiskLabel(t){
+    const v=actualRiskValue(t),unit=t.actualRiskUnit==='points'?' pts':'';
+    const amount=v===null?'':(unit?'':'$')+String(v)+unit;
+    return actualRiskCategory(t)==='small'?'პატარა A რისკი'+(amount?' · '+amount:''):actualRiskCategory(t)==='numeric'?amount:'—';
+  }
+  function actualRiskRLabel(t){
+    const v=actualRiskMultiple(t);return v===null?'—':(v>0?'+':'')+v.toFixed(2)+' A R';
+  }
+  function actualRiskStats(closed){
+    const values=closed.map(actualRiskMultiple).filter(v=>v!==null).sort((a,b)=>a-b),n=values.length,mid=Math.floor(n/2);
+    return {n,small:closed.filter(t=>actualRiskCategory(t)==='small').length,avg:n?values.reduce((a,b)=>a+b,0)/n:null,median:n?(n%2?values[mid]:(values[mid-1]+values[mid])/2):null};
   }
   const fixed=(n,d=2)=>String(Number(n.toFixed(d)));
   function historicalStatFor(arrKey, values){
@@ -967,12 +996,22 @@
         <div class="tj-panelcard" style="padding:18px 20px; margin-bottom:16px;">
           <div style="font-size:13px; font-weight:600; margin-bottom:12px;">შედეგი</div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:12px; margin-bottom:14px;">
-            <div>${fieldLabel('რისკი ($)')}<input type="number" min="0.01" step="0.01" name="riskUsd" value="${escapeHtml(d.riskUsd||'')}" placeholder="მაგ. 100"/></div>
+            <div>${fieldLabel('Initial Risk ($)')}<input type="number" min="0.01" step="0.01" name="riskUsd" value="${escapeHtml(d.riskUsd||'')}" placeholder="მაგ. 100"/></div>
             <div>${fieldLabel('ანგარიშის ბალანსი ტრეიდის დროს ($)')}<input type="number" min="0.01" step="0.01" name="riskBaseBalance" value="${escapeHtml(d.riskBaseBalance||'')}" placeholder="აირჩიე ანგარიში ან ჩაწერე"/></div>
             <div>${fieldLabel('რისკი (% ანგარიშიდან)')}<input type="number" step="0.0001" name="riskPct" value="${d.riskPct}"/></div>
-            <div>${fieldLabel('შედეგი (R)')}<input type="number" step="0.0001" name="resultR" value="${d.resultR}"/></div>
+            <div>${fieldLabel('შედეგი (Initial R)')}<input type="number" step="0.0001" name="resultR" value="${d.resultR}"/></div>
             <div>${fieldLabel('შედეგი (პოინტები)')}<input type="number" step="0.01" name="resultPoints" value="${d.resultPoints}"/></div>
             <div>${fieldLabel('P&L ($)')}<input type="number" step="0.01" name="pnlUsd" value="${d.pnlUsd}"/></div>
+          </div>
+          <div style="border-top:1px solid var(--tj-border);padding-top:14px;margin-bottom:14px;">
+            <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--tj-accent-light);">Actual Risk</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;">
+              <div>${fieldLabel('Actual Risk-ის ზომა')}<input type="number" min="0" step="any" name="actualRisk" value="${escapeHtml(d.actualRisk??'')}" placeholder="მაგ. 25" aria-label="Actual Risk-ის ზომა"/></div>
+              <div>${fieldLabel('ერთეული')}<select name="actualRiskUnit" aria-label="Actual Risk-ის ერთეული"><option value="usd" ${d.actualRiskUnit!=='points'?'selected':''}>USD ($)</option><option value="points" ${d.actualRiskUnit==='points'?'selected':''}>Points</option></select></div>
+              <div>${fieldLabel('შედეგი (Actual R)')}<output id="tj-actual-r-output" aria-live="polite" style="display:flex;align-items:center;min-height:38px;padding:8px 10px;border:1px solid var(--tj-border);border-radius:8px;background:var(--tj-panel2);font:600 15px 'IBM Plex Mono',monospace;">${actualRiskRLabel(d)}</output></div>
+            </div>
+            <div style="margin-top:10px;max-width:280px;">${fieldLabel('Actual Risk-ის ტიპი')}<select name="actualRiskSmall" aria-label="Actual Risk-ის ტიპი"><option value="no" ${d.actualRiskSmall!=='yes'?'selected':''}>ჩვეულებრივი / უცნობი</option><option value="yes" ${d.actualRiskSmall==='yes'?'selected':''}>პატარა A რისკი</option></select></div>
+            <p id="tj-actual-risk-hint" style="font-size:11px;color:var(--tj-text2);line-height:1.5;margin:8px 0 0;"></p>
           </div>
           <p id="tj-risk-math-hint" style="font-size:12px;color:var(--tj-text2);margin:0 0 14px">რისკი $ / ბალანსი $ = რისკი %. P&L $ / რისკი $ = შედეგი R.</p>
           <div style="margin-bottom:14px;">
@@ -1077,6 +1116,18 @@
       el.addEventListener(evt, () => { d[el.name] = el.value; });
     });
 
+    const refreshActualRisk=()=>{
+      const get=name=>form.elements.namedItem(name).value;
+      const value={actualRisk:get('actualRisk'),actualRiskUnit:get('actualRiskUnit'),actualRiskSmall:get('actualRiskSmall'),resultPoints:get('resultPoints'),pnlUsd:get('pnlUsd')};
+      const out=form.querySelector('#tj-actual-r-output'),hint=form.querySelector('#tj-actual-risk-hint'),multiple=actualRiskMultiple(value);
+      out.textContent=actualRiskRLabel(value);
+      out.style.color=multiple===null?'var(--tj-text2)':multiple>0?'var(--tj-green)':multiple<0?'var(--tj-red)':'var(--tj-text)';
+      hint.textContent=value.actualRiskSmall==='yes'?'პატარა A რისკი: თანხის მითითება სურვილისამებრ. Actual R არ ითვლება და მის საშუალო სტატისტიკაში არ შედის.':value.actualRiskUnit==='points'?'Actual R = შედეგი (პოინტები) ÷ Actual Risk (პოინტები).':'Actual R = P&L ($) ÷ Actual Risk ($).';
+      if(value.actualRiskSmall!=='yes'&&actualRiskValue(value)===0)hint.textContent+=' ნულოვანი რისკისთვის აირჩიე „პატარა A რისკი“.';
+    };
+    ['actualRisk','pnlUsd','resultPoints'].forEach(name=>form.elements.namedItem(name).addEventListener('input',refreshActualRisk));
+    ['actualRiskUnit','actualRiskSmall'].forEach(name=>form.elements.namedItem(name).addEventListener('change',refreshActualRisk));
+    refreshActualRisk();
     const refreshMath=()=>{
       const get=name=>form.elements.namedItem(name);
       const accId=get('accountId')?.value||'';
@@ -1132,6 +1183,7 @@
         tradeContext: d.tradeContext||'', tradeContextOther: d.tradeContext==='other' ? (fd.get('tradeContextOther')||'') : '',
         entryPrice: fd.get('entryPrice')||'', exitPrice: fd.get('exitPrice')||'', stopPrice: fd.get('stopPrice')||'', targetPrice: fd.get('targetPrice')||'',
         riskUsd:fd.get('riskUsd')||'',riskBaseBalance:fd.get('riskBaseBalance')||'',riskPct:fd.get('riskPct')||'',resultR:fd.get('resultR')||'',resultPoints:fd.get('resultPoints')||'',pnlUsd:fd.get('pnlUsd')||'',
+        actualRisk:fd.get('actualRisk')||'',actualRiskUnit:fd.get('actualRiskUnit')==='points'?'points':'usd',actualRiskSmall:fd.get('actualRiskSmall')==='yes'?'yes':'no',
         outcome: d.outcome||(fd.get('pnlUsd')!==''?(Number(fd.get('pnlUsd'))>0?'win':Number(fd.get('pnlUsd'))<0?'loss':'be'):''),
         planAdherence: fd.get('planAdherence')||'yes',
         confidence: fd.get('confidence')||'', discipline: fd.get('discipline')||'', execution: fd.get('execution')||'',
@@ -1140,6 +1192,7 @@
       };
       if (!tradeData.instrument){ msg.style.color='var(--tj-red)'; msg.textContent='ინსტრუმენტის ველი აუცილებელია.'; return; }
       if(tradeData.riskUsd!==''&&(!Number.isFinite(Number(tradeData.riskUsd))||Number(tradeData.riskUsd)<=0)){msg.textContent='რისკი $ უნდა იყოს დადებითი რიცხვი';return}
+      if(tradeData.actualRisk!==''&&(actualRiskValue(tradeData)===null||(actualRiskValue(tradeData)===0&&tradeData.actualRiskSmall!=='yes'))){msg.style.color='var(--tj-red)';msg.textContent='Actual Risk უნდა იყოს დადებითი; ნულოვანი რისკისთვის აირჩიე „პატარა A რისკი“.';return;}
       msg.textContent='';
       const submitBtn = form.querySelector('#tj-trade-submit');
       setBtnLoading(submitBtn, true, editingTradeId ? 'ინახება…' : 'ემატება…');
@@ -1166,6 +1219,7 @@
       if (filters.accountId.length && !filters.accountId.includes(t.accountId||'')) return false;
       if (filters.adherence.length && !filters.adherence.includes(t.planAdherence||'yes')) return false;
       if (filters.session.length && !filters.session.includes(t.session||'')) return false;
+      if (filters.actualRiskCategory.length && !filters.actualRiskCategory.includes(actualRiskCategory(t))) return false;
       if (filters.dateFrom && t.date < filters.dateFrom) return false;
       if (filters.dateTo && t.date > filters.dateTo) return false;
       return true;
@@ -1182,6 +1236,7 @@
       { key:'session', label:'სესია', options: SESSIONS.map(([v,l])=>({value:v,label:l})) },
       { key:'accountId', label:'ანგარიში', options: accounts.map(a=>({value:a.id,label:a.label})) },
       { key:'adherence', label:'გეგმის დაცვა', options: [{value:'yes',label:'დიახ'},{value:'no',label:'არა'}] },
+      { key:'actualRiskCategory', label:'Actual Risk', options:[{value:'numeric',label:'მითითებული'},{value:'small',label:'პატარა A რისკი'},{value:'unknown',label:'მიუთითებელი'}] },
     ];
   }
   function filtersActive(){ return filterDefs().some(d => filters[d.key].length > 0) || filters.dateFrom || filters.dateTo; }
@@ -1218,14 +1273,14 @@
     });
     bar.querySelectorAll('[data-f]').forEach(el=>{ el.addEventListener('change', ()=>{ filters[el.dataset.f] = el.value; onChange(); }); });
     const clearBtn = bodyEl.querySelector('#tj-clear-filters');
-    if (clearBtn) clearBtn.onclick = () => { filters = { instrument:[], direction:[], outcome:[], setup:[], veto:[], accountId:[], adherence:[], session:[], dateFrom:'', dateTo:'' }; openFilterKey=null; onChange(); };
+    if (clearBtn) clearBtn.onclick = () => { filters = { instrument:[], direction:[], outcome:[], setup:[], veto:[], accountId:[], adherence:[], session:[], actualRiskCategory:[], dateFrom:'', dateTo:'' }; openFilterKey=null; onChange(); };
   }
 
   // ================= TRADES TABLE + DRAWER =================
   function renderTrades(){
     const filtered = getFilteredTrades();
     bodyEl.innerHTML = renderFilterBar() + (filtered.length ? `<div class="tj-panelcard tj-table-wrap"><table class="tj-table" id="tj-trades-table">
-      <thead><tr><th>თარიღი</th><th>დრო</th><th>ინსტრ.</th><th>მიმართ.</th><th>Setup</th><th>ბაზრის ტიპი</th><th>სესია</th><th>რისკი $ / %</th><th>R</th><th>Points</th><th>P&L $</th><th>შედეგი</th></tr></thead>
+      <thead><tr><th>თარიღი</th><th>დრო</th><th>ინსტრ.</th><th>მიმართ.</th><th>Setup</th><th>ბაზრის ტიპი</th><th>სესია</th><th>Initial Risk $ / %</th><th>Initial R</th><th>Actual Risk</th><th>Actual R</th><th>Points</th><th>P&L $</th><th>შედეგი</th></tr></thead>
       <tbody></tbody></table></div>` : `<div style="padding:40px 0; text-align:center; color:var(--tj-text2); font-size:13px;">${trades.length ? 'ფილტრით ვერაფერი მოიძებნა.' : 'ჯერ არცერთი ტრეიდი არ დამატებულა. დაამატეთ "ახალი ტრეიდი" გვერდიდან.'}</div>`);
     wireFilterBar(renderTrades);
     const tbody = bodyEl.querySelector('#tj-trades-table tbody');
@@ -1241,6 +1296,8 @@
         <td>${sessionLabel(t.session)||'-'}</td>
         <td class="tj-mono">${t.riskUsd?'$'+escapeHtml(t.riskUsd)+(t.riskPct?' · '+t.riskPct+'%':''):(t.riskPct?t.riskPct+'%':'-')}</td>
         <td class="tj-mono" style="color:${outcomeColor(t.outcome)};">${t.outcome?fmtR(num(t.resultR)):'-'}</td>
+        <td style="font-size:12px;">${escapeHtml(actualRiskLabel(t))}</td>
+        <td class="tj-mono" style="color:${actualRiskMultiple(t)>0?'var(--tj-green)':actualRiskMultiple(t)<0?'var(--tj-red)':'var(--tj-text2)'};">${actualRiskRLabel(t)}</td>
         <td class="tj-mono">${t.resultPoints?((num(t.resultPoints)>0?'+':'')+t.resultPoints):'-'}</td>
         <td class="tj-mono" style="color:${hasUsd(t)?(num(t.pnlUsd)>=0?'var(--tj-green)':'var(--tj-red)'):'var(--tj-text3)'};">${hasUsd(t)?fmtUsd(num(t.pnlUsd)):'-'}</td>
         <td><span class="tj-badge" style="background:${t.outcome==='win'?'rgba(95,168,118,0.15)':t.outcome==='loss'?'rgba(193,93,76,0.15)':'rgba(255,255,255,0.06)'}; color:${outcomeColor(t.outcome)};">${t.outcome?t.outcome.toUpperCase():'-'}</span></td>
@@ -1271,7 +1328,9 @@
       <div class="tj-drawer-row"><span>Exit</span><span>${t.exitPrice||'-'}</span></div>
       <div class="tj-drawer-row"><span>Stop Loss</span><span>${t.stopPrice||'-'}</span></div>
       <div class="tj-drawer-row"><span>Take Profit</span><span>${t.targetPrice||'-'}</span></div>
-      <div class="tj-drawer-row"><span>რისკი</span><span>${t.riskPct?t.riskPct+'%':'-'}${t.riskUsd?' · $'+escapeHtml(t.riskUsd):''}</span></div>
+      <div class="tj-drawer-row"><span>Initial Risk</span><span>${t.riskPct?t.riskPct+'%':'-'}${t.riskUsd?' · $'+escapeHtml(t.riskUsd):''}</span></div>
+      <div class="tj-drawer-row"><span>Actual Risk</span><span>${escapeHtml(actualRiskLabel(t))}</span></div>
+      <div class="tj-drawer-row"><span>Actual R</span><span style="color:${actualRiskMultiple(t)>0?'var(--tj-green)':actualRiskMultiple(t)<0?'var(--tj-red)':'var(--tj-text2)'};">${actualRiskRLabel(t)}</span></div>
       <div class="tj-drawer-row"><span>პოინტები</span><span>${t.resultPoints||'-'}</span></div>
       <div class="tj-drawer-row"><span>სესია</span><span>${sessionLabel(t.session)||'-'}</span></div>
       <div class="tj-drawer-row"><span>ანგარიში</span><span>${acc?escapeHtml(acc.label):'-'}</span></div>
@@ -2109,6 +2168,7 @@
   }
 
   function renderRiskSection(closed){
+    const actual=actualRiskStats(closed);
     const withRisk = closed.filter(t=>t.riskPct);
     const riskVals = withRisk.map(t=>num(t.riskPct));
     const avgRisk = riskVals.length ? riskVals.reduce((a,b)=>a+b,0)/riskVals.length : null;
@@ -2129,6 +2189,14 @@
       ${metricCard('უდიდესი წაგება', usdClosed.length?fmtUsd(largestLoss):'-', '', 'var(--tj-red)', 3, {cat:'red', icon:'↓'})}
       ${metricCard('მაქს. Drawdown', usdClosed.length?fmtUsd(maxDD):'-', 'ისტორიული', 'var(--tj-red)', 4, {cat:'orange', icon:'▽'})}
       ${metricCard('რისკის სტაბილურობა', riskStd!==null?'±'+riskStd.toFixed(2)+'%':'-', riskStd!==null&&riskStd<0.3?'სტაბილური':'ცვალებადი', null, 5, {cat:'indigo', icon:'≈'})}
+    </div>`;
+    html += `<div class="tj-panelcard" style="padding:16px 18px;margin-bottom:20px;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:12px;color:var(--tj-accent-light);">Actual Risk-ის სტატისტიკა</div>
+      <div class="tj-kpi-grid">
+        ${metricCard('საშ. Actual R',actual.avg===null?'—':fmtR(actual.avg), 'n = '+actual.n,null,0,{cat:'gold',icon:'R'})}
+        ${metricCard('მედიანური Actual R',actual.median===null?'—':fmtR(actual.median),'n = '+actual.n,null,1,{cat:'cyan',icon:'≈'})}
+        ${metricCard('პატარა A რისკი',String(actual.small),'დახურული ტრეიდი',null,2,{cat:'orange',icon:'◇'})}
+      </div><p style="font-size:11px;color:var(--tj-text3);margin-bottom:0;">Actual R-ის საშუალო და მედიანა გამორიცხავს პატარა A რისკსა და მიუთითებელ მონაცემებს. Initial R-ის სტატისტიკა უცვლელია.</p>
     </div>`;
     if (riskLevel){
       html += `<div class="tj-panelcard" style="padding:18px 20px; margin-bottom:20px;">
