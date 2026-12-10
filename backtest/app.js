@@ -175,7 +175,7 @@ function openSession(){
 $('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
 $('manualDate').onchange=applyManualDate;
 $('manualDate').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();applyManualDate()}else if(e.key==='Escape'){e.stopPropagation();syncDateEntry()}};
-$('session').onchange=openSession;$('frame').onchange=()=>{if(visual)visual.focusPending=true;openSession()};
+$('session').onchange=()=>{if(visual)$('session').value='RTH';openSession()};$('frame').onchange=()=>{if(visual)visual.focusPending=true;openSession()};
 let stepTimer=null;
 function pause(){
   if(stepTimer!==null){clearTimeout(stepTimer);stepTimer=null;}
@@ -702,11 +702,12 @@ function setupResearch(){
  syncFilterUI();
  $('researchSummary').onclick=()=>{if(!researchMode||$('workspace').inert)return;const n=Number($('filterORBars').value),k=Number($('filterADRDays').value);$('researchStatsContent').textContent='იტვირთება…';$('researchStatsDialog').showModal();worker.postMessage({researchStats:true,id:++statsRequest,date:$('date').value,orBars:Number.isInteger(n)&&n>=1&&n<=78?n:18,adrDays:Number.isInteger(k)&&k>=1&&k<=60?k:8})};
  $('researchStatsClose').onclick=()=>$('researchStatsDialog').close();
- $('filterDays').onclick=()=>{syncFilterUI();$('filterDialog').showModal()};
+ $('filterDays').onclick=()=>{if(visual)return;syncFilterUI();$('filterDialog').showModal()};
  $('filterClose').onclick=()=>$('filterDialog').close();
  $('runFilter').onclick=()=>{if(!filterGroups.some(filterEnabled)){$('clearFilter').click();return;}try{const filters=filterValues();pause();$('runFilter').disabled=true;$('filterResult').textContent='ძებნა…';worker.postMessage({screener:true,id:++filterRequest,filters})}catch(e){$('filterResult').textContent=e.message}};
  $('clearFilter').onclick=()=>{for(const id of filterGroups)$('enable-'+id).checked=false;syncFilterUI();filterRequest++;$('runFilter').disabled=false;const select=$('date'),old=select.value;filterActive=false;select.replaceChildren(...allReplayDates.map(d=>new Option(d,d)));select.value=allReplayDates.includes(old)?old:allReplayDates[0];$('filterDays').textContent='Day filters';$('filterResult').textContent='ყველა დღე';$('filterDialog').close();requestDay()};
  $('researchMode').onchange=()=>{
+  if(visual){$('researchMode').value=visual.mode==='inspect'?'research':'replay';return;}
   if(!state||$('workspace').inert)return;
   pause();statsRequest++;researchMode=$('researchMode').value==='research';
   document.documentElement.dataset.research=researchMode?'yes':'no';
