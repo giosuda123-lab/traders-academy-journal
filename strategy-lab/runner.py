@@ -7,7 +7,7 @@ from strategy import EMASetup
 from engine import execute_minute,close_position
 
 STRATEGIES={'ema_pullback':EMASetup}
-DEFAULT=dict(strategy='ema_pullback',instrument='ES',frame=5,ema=20,away=18,body=.25,zone=.35,entry_ticks=1,stop_ticks=1,budget=1000,initial_r=1.,actual_mult=2.,start='09:30',end='16:00',cutoff=6,ii='directional',pending=1,touch_only=False,cycle='single',sizing='whole',mes_fallback=False,return_ticks=1,buffer=0,min_mode='ticks',min_ticks=4,min_ratio=.1,execution='conservative',fee=0.,slippage=0,reset_daily=True,ema_scope='rth',from_date='',to_date='',early_closes={},tick=.25,point=50.)
+DEFAULT=dict(dynamic_enabled=True,target_timing='path',strategy='ema_pullback',instrument='ES',frame=5,ema=20,away=18,body=.25,zone=.35,entry_ticks=1,stop_ticks=1,budget=1000,initial_r=1.,actual_mult=2.,start='09:30',end='16:00',cutoff=6,ii='directional',pending=1,touch_only=False,cycle='single',sizing='whole',mes_fallback=False,return_ticks=1,buffer=0,min_mode='ticks',min_ticks=4,min_ratio=.1,execution='conservative',fee=0.,slippage=0,reset_daily=True,ema_scope='rth',from_date='',to_date='',early_closes={},tick=.25,point=50.)
 # Explicit, dataset-observed contiguous shortened days; not an official exchange calendar.
 OBSERVED_SHORT={d:'13:00' for d in '2024-01-15 2024-02-19 2024-05-27 2024-06-19 2024-07-04 2024-09-02 2024-11-28 2025-01-20 2025-05-26 2025-06-19 2025-07-04 2025-09-01 2026-01-19 2026-02-16 2026-05-25 2026-06-19 2026-07-03 2026-09-07'.split()}
 OBSERVED_SHORT.update({d:'13:15' for d in '2024-07-03 2024-11-29 2024-12-24 2025-07-03 2025-11-28 2025-12-24'.split()})
@@ -33,7 +33,7 @@ def parameters(params):
     for k in ('budget','initial_r','actual_mult'):
         if not math.isfinite(p[k]) or p[k]<=0: raise ValueError('Invalid '+k)
     if not math.isfinite(p['fee']) or p['fee']<0: raise ValueError('Invalid fee')
-    for k,opts in dict(ii=('off','directional','classic'),cycle=('single','multiple'),sizing=('whole','normalized'),min_mode=('off','ticks','ratio'),execution=('conservative','optimistic','high_first','low_first'),ema_scope=('rth','all')).items():
+    for k,opts in dict(ii=('off','directional','classic'),cycle=('single','multiple'),sizing=('whole','normalized'),min_mode=('off','ticks','ratio'),execution=('conservative','optimistic','high_first','low_first'),ema_scope=('rth','all'),target_timing=('path','next_open')).items():
         if p[k] not in opts: raise ValueError('Invalid '+k)
     if hm(p['start'])%p['frame'] or hm(p['end'])%p['frame']: raise ValueError('Session bounds must align with signal timeframe')
     if hm(p['end'])<=hm(p['start']) or p['cutoff']*p['frame']>=hm(p['end'])-hm(p['start']): raise ValueError('Invalid session/cutoff')
@@ -81,12 +81,24 @@ def metrics(trades):
     vals=[t['net'] for t in trades];r=[t['initial_r'] for t in trades];a=[t['actual_r'] for t in trades if t['actual_r'] is not None];n=len(vals);win=[v for v in vals if v>0];loss=[v for v in vals if v<0];gross=sum(win);negative=-sum(loss);equity=peak=dd=0.;curve=[];peak_time=None;duration=0.;w=l=mw=ml=0
     for t,v in zip(trades,vals):
         stamp=datetime.fromisoformat(t['exit_time']);equity+=v
+        if peak_time is not None:duration=max(duration,(stamp-peak_time).total_seconds()/60 if equity-v<peak else 0)
         if equity>=peak: peak=equity;peak_time=stamp
         elif peak_time is None: peak_time=datetime.fromisoformat(t['entry_time'])
         dd=max(dd,peak-equity);duration=max(duration,(stamp-peak_time).total_seconds()/60 if equity<peak else 0);curve.append(dict(time=t['exit_time'],equity=equity,drawdown=equity-peak))
         w=w+1 if v>0 else 0;l=l+1 if v<0 else 0;mw=max(mw,w);ml=max(ml,l)
     mean=lambda x:statistics.mean(x) if x else None
-    return dict(trades=n,wins=len(win),losses=len(loss),breakeven=n-len(win)-len(loss),win_rate=100*len(win)/n if n else None,gross_profit=sum(max(0,t['gross']) for t in trades),gross_loss=sum(max(0,-t['gross']) for t in trades),net_winning_profit=gross,net_losing_loss=negative,net_profit=sum(vals),profit_factor=gross/negative if negative else None,expectancy=mean(vals),average_winner=mean(win),average_loser=mean(loss),average_reward_risk=mean(win)/-mean(loss) if win and loss else None,max_drawdown=dd,drawdown_minutes=duration,recovery_factor=sum(vals)/dd if dd else None,max_wins=mw,max_losses=ml,holding_minutes=mean([(datetime.fromisoformat(t['exit_time'])-datetime.fromisoformat(t['entry_time'])).total_seconds()/60 for t in trades]),avg_initial_risk=mean([t['initial_risk'] for t in trades]),avg_actual_risk=mean([t['actual_risk'] for t in trades]),avg_actual_ratio=mean([t['actual_risk']/t['initial_risk'] for t in trades]),net_initial_r=sum(r),expectancy_r=mean(r),net_actual_r=sum(a) if a else None,actual_r_n=len(a),small_actual=sum(t['small_actual'] for t in trades),ambiguous=sum(t['ambiguous'] for t in trades),excursion_ambiguous=sum(t['excursion_ambiguous'] for t in trades),fees=sum(t['fees'] for t in trades),slippage_cost=sum(t['slippage_cost'] for t in trades),curve=curve)
+    r_equity=r_peak=r_dd=0.;r_peak_time=None;r_duration=0.;r_under=False;r_curve=[];r_peak_index=0;r_duration_trades=0
+    for idx,(t,v) in enumerate(zip(trades,r),1):
+        stamp=datetime.fromisoformat(t['exit_time']);r_equity+=v
+        if r_under:r_duration=max(r_duration,(stamp-r_peak_time).total_seconds()/60);r_duration_trades=max(r_duration_trades,idx-r_peak_index)
+        if r_equity>=r_peak-1e-10:r_peak=max(r_equity,r_peak);r_peak_time=stamp;r_peak_index=idx;r_under=False
+        else:
+            if r_peak_time is None:r_peak_time=datetime.fromisoformat(t['entry_time'])
+            r_under=True;r_duration=max(r_duration,(stamp-r_peak_time).total_seconds()/60);r_duration_trades=max(r_duration_trades,idx-r_peak_index)
+        r_dd=max(r_dd,r_peak-r_equity);r_curve.append(dict(time=t['exit_time'],equity=r_equity,drawdown=r_equity-r_peak))
+    if r_under and trades:
+        horizon=datetime.fromisoformat(trades[-1]['exit_time']);r_duration=max(r_duration,(horizon-r_peak_time).total_seconds()/60)
+    return dict(state_ambiguous=sum(t.get('state_ambiguous',False) for t in trades),management_ambiguous=sum(t.get('management_ambiguous',False) for t in trades),drawdown_trades_r=r_duration_trades,max_drawdown_r=r_dd,drawdown_minutes_r=r_duration,recovery_factor_r=sum(r)/r_dd if r_dd else None,curve_r=r_curve,drawdown_open_r=r_under,trades=n,wins=len(win),losses=len(loss),breakeven=n-len(win)-len(loss),win_rate=100*len(win)/n if n else None,gross_profit=sum(max(0,t['gross']) for t in trades),gross_loss=sum(max(0,-t['gross']) for t in trades),net_winning_profit=gross,net_losing_loss=negative,net_profit=sum(vals),profit_factor=gross/negative if negative else None,expectancy=mean(vals),average_winner=mean(win),average_loser=mean(loss),average_reward_risk=mean(win)/-mean(loss) if win and loss else None,max_drawdown=dd,drawdown_minutes=duration,recovery_factor=sum(vals)/dd if dd else None,max_wins=mw,max_losses=ml,holding_minutes=mean([(datetime.fromisoformat(t['exit_time'])-datetime.fromisoformat(t['entry_time'])).total_seconds()/60 for t in trades]),avg_initial_risk=mean([t['initial_risk'] for t in trades]),avg_actual_risk=mean([t['actual_risk'] for t in trades]),avg_actual_ratio=mean([t['actual_risk']/t['initial_risk'] for t in trades]),net_initial_r=sum(r),expectancy_r=mean(r),net_actual_r=sum(a) if a else None,actual_r_n=len(a),small_actual=sum(t['small_actual'] for t in trades),ambiguous=sum(t['ambiguous'] for t in trades),excursion_ambiguous=sum(t['excursion_ambiguous'] for t in trades),fees=sum(t['fees'] for t in trades),slippage_cost=sum(t['slippage_cost'] for t in trades),curve=curve)
 
 def bucket(n,edges,labels): return next((lab for edge,lab in zip(edges,labels) if n<edge),labels[-1])
 def groups(trades):
