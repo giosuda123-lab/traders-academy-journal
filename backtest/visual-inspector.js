@@ -197,47 +197,113 @@ function visualToggleSplit(){if(!visual||visual.mode!=='inspect'||visual.sub)ret
 function visualChartClick(e){if(!visual||!scale||tool!=='pan'||!visualAllowsAlgorithm())return;if(visual.pointerStart&&Math.hypot(e.clientX-visual.pointerStart.x,e.clientY-visual.pointerStart.y)>7)return;const x=e.offsetX,y=e.offsetY,hit=visualHit(x,y);if(hit){$('visualTimeline').hidden=false;visual.lastTimeline='';visualRefresh();visualEventDetail(hit.event);visualShowPaths(hit.event.time);queueDraw();return;}const b=scale.barAt(scale.indexAt(x));if(!b)return;const day=b.date||$('date').value,m=b.t;if(!Number.isFinite(m)||m<0)return;const stamp=day+'T'+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');const signal=visualEventsUntil(visual.run.visual.days[day],visualCutoff()).find(e=>e.kind==='Signal Detected'&&e.bar_time&&visualMinute(e.bar_time)<m+ +$('frame').value&&visualMinute(e.bar_time)+visual.run.params.frame>m);if(signal){$('visualTimeline').hidden=false;visual.lastTimeline='';visualRefresh();visualEventDetail(signal);queueDraw();}if(visual.mode==='inspect'){visualSync(day,stamp);const amb=visual.run.visual.days[day]?.ambiguous.find(a=>visualMinute(a.time)>=m&&visualMinute(a.time)<m+ +$('frame').value);visualShowPaths(amb?.time||stamp)}}
 /* Map stored NY minute-open timestamps onto the exact Bar Replay coordinate transform. */
 function visualX(s){const stamp=visualStamp(s);if(stamp===null||stamp<scale.firstStamp||stamp>scale.lastStamp+ +$('frame').value-1)return null;const i=scale.indexForStamp(stamp);if(i===null)return null;const base=scale.stampAt(Math.floor(i)),frame=+$('frame').value;return scale.xAt(Math.floor(i)+Math.max(0,Math.min(.8,(stamp-base)/frame)));}
+/* Geometry and labels are projections of recorded events, never strategy recalculation. */
+function visualHit(x,y){
+ if(!visual)return null;let best=null,dist=9;
+ for(const p of visual.hits){const dx=p.x2===undefined?x-p.x:x-Math.max(Math.min(p.x,p.x2),Math.min(Math.max(p.x,p.x2),x));const d=Math.hypot(dx,y-p.y);if(d<dist){best=p;dist=d;}}
+ return best;
+}
+function visualTargetSegments(entry,updates,end){
+ let from=entry.time,price=entry.initial_target,event=entry;const segments=[];
+ for(const u of updates){if(u.time<from||u.time>end)continue;segments.push({from,to:u.time,price,event,initial:event===entry,next:u});from=u.time;price=u.new_tp;event=u;}
+ segments.push({from,to:end,price,event,initial:event===entry,next:null});return segments;
+}
+function visualLayoutAxis(items,min,max,gap=18){
+ const sorted=items.filter(x=>Number.isFinite(x.y)&&x.y>=min&&x.y<=max).sort((a,b)=>a.y-b.y);
+ if(!sorted.length)return [];
+ const limit=Math.max(1,Math.floor((max-min)/gap)+1);if(sorted.length>limit)sorted.length=limit;
+ for(let i=0;i<sorted.length;i++)sorted[i].labelY=Math.max(sorted[i].y,i?sorted[i-1].labelY+gap:min);
+ if(sorted.at(-1).labelY>max){sorted.at(-1).labelY=max;for(let i=sorted.length-2;i>=0;i--)sorted[i].labelY=Math.min(sorted[i].labelY,sorted[i+1].labelY-gap);}
+ return sorted;
+}
+function visualDrawAxis(ctx,w,h){
+ if(!visual||!visual.axisLevels?.length||!visualAllowsAlgorithm())return;
+ const x=referenceChart?0:plotRight(w),width=referenceChart?plotLeft():w-x;
+ ctx.save();ctx.font='10px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const item of visualLayoutAxis(visual.axisLevels,10,h-29,18)){
+  ctx.fillStyle=item.color;ctx.fillRect(x,item.labelY-8,width,16);ctx.fillStyle='#fff';
+  const full=item.label+' '+Number(item.price).toFixed(2),text=ctx.measureText(full).width<width-3?full:Number(item.price).toFixed(2);
+  ctx.fillText(text,x+width/2,item.labelY);
+  if(Math.abs(item.y-item.labelY)>1){ctx.strokeStyle=item.color;ctx.lineWidth=1;ctx.beginPath();const edge=referenceChart?width-1:x+1;ctx.moveTo(edge,item.labelY);ctx.lineTo(edge,item.y);ctx.stroke();}
+ }
+ ctx.restore();
+}
 function visualDraw(ctx,w,h){
- if(!visual||!scale||!state)return;if(!visualAllowsAlgorithm()){visual.hits=[];$('visualHover').hidden=true;return;}visual.hits=[];
- const frame=+$('frame').value,cut=visualCutoff(),left=plotLeft(),right=plotRight(w);
- const inside=x=>Number.isFinite(x)&&x>=left-15&&x<=right+15;
- const px=(x)=>Math.max(left,Math.min(right,x)),Y=scale.y;
- const line=(x1,y1,x2,y2,c,dash=[],width=1.3)=>{if(![x1,y1,x2,y2].every(Number.isFinite))return;ctx.strokeStyle=c;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([])};
- const label=(x,y,s,c)=>{if(!inside(x)||y<8||y>h-20)return;ctx.font='11px system-ui';ctx.fillStyle=c;ctx.fillText(s,Math.min(right-95,Math.max(left+2,x+4)),Math.max(12,y-4));};
- const dot=(x,y,c,event)=>{if(!inside(x)||y<0||y>h-18)return;ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);ctx.fill();if(event)visual.hits.push({x,y,event})};
+ if(!visual||!scale||!state)return;visual.hits=[];visual.axisLevels=[];
+ if(!visualAllowsAlgorithm()){$('visualHover').hidden=true;return;}
+ const cut=visualCutoff(),left=plotLeft(),right=plotRight(w),bottom=h-18,Y=scale.y;
+ const inside=x=>Number.isFinite(x)&&x>=left-8&&x<=right+8,px=x=>Math.max(left,Math.min(right,x));
+ const line=(x1,y1,x2,y2,c,dash=[],width=1.2)=>{if(![x1,y1,x2,y2].every(Number.isFinite))return;ctx.strokeStyle=c;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([])};
+ const hit=(x,y,event,x2)=>{if(event&&Number.isFinite(y)&&y>=0&&y<=bottom&&Number.isFinite(x))visual.hits.push({x,y,x2,event})};
+ const dot=(x,y,c,event,r=3)=>{if(!inside(x)||y<0||y>bottom)return;ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();hit(x,y,event)};
+ const arrow=(x,y,side,c,event)=>{if(!inside(x)||y<0||y>bottom)return;const size=Math.max(3,Math.min(6,scale.dx*.28)),tip=x+side*Math.max(2,Math.min(8,scale.dx*.36));ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(tip,y);ctx.lineTo(tip+side*size,y-size*.65);ctx.lineTo(tip+side*size,y+size*.65);ctx.closePath();ctx.fill();hit(tip,y,event)};
+ const shade=(a,b,p,q,color,alpha)=>{if(b<=a||![a,b,p,q].every(Number.isFinite))return;ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.fillRect(a,Math.min(Y(p),Y(q)),b-a,Math.abs(Y(p)-Y(q)));ctx.restore();};
+ const occupied=[];const labels=[];
+ function pill(x,y,text,color,priority=false){
+  if(!inside(x)||scale.dx<2&&!priority)return;ctx.font='600 10px system-ui';const width=ctx.measureText(text).width+12;if(width>right-left-6)return;
+  const a=Math.max(left+3,Math.min(right-width-3,x-width/2));
+  for(const d of [-23,13,-42,32,-61,51]){const top=Math.max(3,Math.min(bottom-18,y+d));const box={x:a,y:top,w:width,h:17};if(occupied.some(b=>box.x<b.x+b.w+3&&box.x+box.w+3>b.x&&box.y<b.y+b.h+3&&box.y+box.h+3>b.y))continue;
+   occupied.push(box);ctx.fillStyle=color;ctx.fillRect(a,top,width,17);ctx.fillStyle='#fff';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText(text,a+6,top+8.5);ctx.textBaseline='alphabetic';return;}
+ }
  function renderTrade(t,events,compare=null){
   const entry=events.find(e=>e.kind==='Order Filled'&&e.trade_id===t.id);if(!entry)return;
-  const exit=events.find(e=>e.kind==='Position Closed'&&e.trade_id===t.id);const latest=exit?.time||cut;if(!latest)return;
-  const start=visualX(entry.time),end=visualX(latest);if(start===null||end===null||Math.max(start,end)<left||Math.min(start,end)>right)return;
-  const a=px(start),b=px(Math.max(start+Math.min(3,scale.dx*.35),end));const stop=entry.stop,price=entry.price,initial=entry.initial_target;
-  const color=compare|| (t.side===1?'#2169dd':'#d94a5d');
-  ctx.save();ctx.globalAlpha=compare?.06:.11;ctx.fillStyle='#e25d69';ctx.fillRect(a,Math.min(Y(price),Y(stop)),b-a,Math.abs(Y(price)-Y(stop)));ctx.restore();
-  line(a,Y(stop),b,Y(stop),'#d65a61',[5,3]);line(a,Y(price),b,Y(price),color);label(a,Y(price),(entry.side===1?'BUY ':'SELL ')+visualFmt(entry.qty)+' · '+visualFmt(price)+' · '+visualClock(entry.time),color);
-  label(a,Y(stop),'SL '+visualFmt(stop)+' · IR $'+visualFmt(entry.initial_risk_usd),'#c75456');
-  const updates=events.filter(e=>e.kind==='Target Updated'&&e.trade_id===t.id);let target=initial,prev=start;
-  for(const u of [...updates,{time:latest,new_tp:null}]){const next=visualX(u.time);if(next===null)continue;const l=px(prev),r=px(next);if(r>=l){ctx.save();ctx.globalAlpha=compare?.04:.10;ctx.fillStyle='#22a883';ctx.fillRect(l,Math.min(Y(price),Y(target)),r-l,Math.abs(Y(price)-Y(target)));ctx.restore();line(l,Y(target),r,Y(target),compare?compare:'#149d78',compare?[3,3]:[],2);}
-   if(u.new_tp!==null){line(px(next),Y(target),px(next),Y(u.new_tp),compare?compare:'#149d78',[2,2]);dot(next,Y(u.new_tp),compare?compare:'#149d78',u);label(next,Y(u.new_tp),'TP '+visualFmt(u.new_tp),compare?compare:'#149d78');target=u.new_tp;prev=next;}}
-  label(a,Y(initial),'Initial TP '+visualFmt(initial),'#149d78');
-  if(!compare){for(const e of events.filter(e=>e.kind==='New Actual Risk'&&e.trade_id===t.id)){const x=visualX(e.time);if(x===null)continue;dot(x,Y(e.price),'#d78423',e);line(x,Y(price),x,Y(e.price),'#d78423',[2,3]);label(x,Y(e.price),'AR '+visualFmt(e.actual_risk_ticks)+'t · $'+visualFmt(e.actual_risk_usd),'#b77920')}}
-  if(exit){line(start,Y(price),end,Y(exit.price),exit.net>=0?'#1a9f7b':'#d65461',[4,4]);dot(end,Y(exit.price),compare?compare:exit.net>=0?'#1a9f7b':'#d65461',exit);label(end,Y(exit.price),(compare?'Compare ':'')+exit.reason+' · $'+visualFmt(exit.net)+' · '+visualFmt(exit.initial_r)+'R',compare?compare:exit.net>=0?'#168b6d':'#c44d5d');}
- }
- ctx.save();ctx.beginPath();ctx.rect(left,0,right-left,h-18);ctx.clip();
- const firstIndex=Math.max(-past.length,scale.indexAt(left)-2),lastIndex=Math.min(state.index+(visualHistoryActive()?visualFuture.length:0),scale.indexAt(right)+2),firstBar=scale.barAt(firstIndex),lastBar=scale.barAt(lastIndex),firstDate=firstBar?.date||$('date').value,lastDate=lastBar?.date||$('date').value;
- const knownDates=visual.days.filter(d=>d>=firstDate&&d<=lastDate);
- // Never paint other sessions in replay (including manual comparison); only revealed day events.
- for(const date of knownDates){if(cut&&date!==$('date').value)continue;const d=visual.run.visual.days[date];if(!d)continue;const ev=visualEventsUntil(d,cut);
-  let prior=null;for(const [stamp,value] of d.ema){const ready=visualStamp(stamp)+visual.run.params.frame-1;if(cut&&ready>visualStamp(cut))continue;const x=visualX(stamp);if(x===null)continue;if(prior&&(inside(x)||inside(prior[0])))line(prior[0],prior[1],x,Y(value),'#526bc8',[],1.5);prior=[x,Y(value)];}
-  const byTrade=new Map();for(const e of ev)if(e.trade_id!=null){if(!byTrade.has(e.trade_id))byTrade.set(e.trade_id,[]);byTrade.get(e.trade_id).push(e)}
-  for(const t of visual.byDay.get(date)||[])renderTrade(t,byTrade.get(t.id)||[]);
-  let pending=null;const pendingLine=(orderEvent,endTime)=>{if(!orderEvent)return;const a=visualX(orderEvent.time)??visualX(orderEvent.available),b=visualX(endTime);if(a===null||b===null||Math.max(a,b)<left||Math.min(a,b)>right)return;const price=orderEvent.order.level;line(px(a),Y(price),px(Math.max(a+2,b)),Y(price),'#5482ca',[5,4]);label(px(a),Y(price),'Pending '+(orderEvent.order.side===1?'BUY':'SELL')+' '+visualFmt(price),'#5482ca');};
-  for(const e of ev){if(e.kind==='Order Placed'){pending=e;}else if(pending&&['Order Filled','Order Cancelled','Order Rejected'].includes(e.kind)){pendingLine(pending,e.time);pending=null;}}
-  if(pending)pendingLine(pending,cut||ev.at(-1)?.time||pending.time);
-  for(const e of ev){if(!['Setup Armed','EMA Touch','Signal Detected','Order Placed','Order Cancelled','Order Rejected','Signal Rejected','Setup Reset'].includes(e.kind))continue;if(!visual.debug&&['Signal Rejected','Setup Reset'].includes(e.kind))continue;const x=visualX(e.bar_time||e.available||e.time);if(!inside(x)||!Number.isFinite(e.price??e.order?.level))continue;const v=e.kind==='EMA Touch'&&Number.isFinite(e.ema)?e.ema:e.price??e.order.level,color=e.kind==='Signal Detected'?'#c49a31':e.kind==='EMA Touch'?'#9756cc':e.kind==='Signal Rejected'?'#c65a60':'#7a8699';dot(x,Y(v),color,e);if(scale.dx>=5||e.kind==='Signal Detected'&&e.order?.signal===visual.selected?.signal)label(x,Y(v),e.kind==='Signal Detected'?e.order?.signal_type+' Signal':e.kind==='Setup Armed'?'Armed '+e.bars_away:e.kind,color);
-   if(e.kind==='Setup Armed'&&e.away_start){const z=visualX(e.away_start);if(z!==null){line(px(z),20,px(x),20,'#9b8d6e',[4,3]);label(px(z),20,e.bars_away+' bars away','#9b8d6e')}}
-   if(e.kind==='Signal Detected'&&e.pivot){const z=visualX(e.pivot);if(z!==null){line(px(z),32,px(x),32,'#c49a31',[3,3]);label(px(z),32,'Pullback','#c49a31');for(const [v,txt] of [[e.pullback_high,'PB High'],[e.pullback_low,'PB Low']])if(Number.isFinite(v)){line(px(z),Y(v),px(x),Y(v),'#b99b53',[2,4]);label(px(z),Y(v),txt,'#a88a45');}}}
+  const exit=events.find(e=>e.kind==='Position Closed'&&e.trade_id===t.id),latest=exit?.time||cut;if(!latest)return;
+  const start=visualX(entry.time),end=visualX(latest);if(start===null||end===null||end<left||start>right)return;
+  const a=px(start),b=px(end),price=entry.price,stop=entry.stop,selected=visual.selected?.id===t.id&&!compare;
+  const color=t.side===1?'#2465d8':'#d34b58',tpColor=compare||'#15936d',stopColor='#d34b58',entryColor='#586779';
+  const updates=events.filter(e=>e.kind==='Target Updated'&&e.trade_id===t.id);
+  const segments=visualTargetSegments(entry,updates,latest);
+  if(!compare){
+   shade(a,b,price,stop,stopColor,selected?.12:.075);
+   line(a,Y(stop),b,Y(stop),stopColor,[],selected?1.4:1);
+   line(a,Y(price),b,Y(price),entryColor,[],selected?1.4:1);
+   hit(a,Y(price),entry,b);hit(a,Y(stop),entry,b);
+   arrow(start,Y(price),t.side===1?-1:1,color,entry);
+  }
+  for(let i=0;i<segments.length;i++){
+   const seg=segments[i],x1=visualX(seg.from),x2=visualX(seg.to);if(x1===null||x2===null||x2<left||x1>right)continue;
+   const l=px(x1),r=px(x2);
+   if(!compare)shade(l,r,price,seg.price,tpColor,selected?.13:.075);
+   if(visual.layers.history||i===segments.length-1){
+    line(l,Y(seg.price),r,Y(seg.price),tpColor,seg.initial?[5,4]:[],selected?1.8:1.2);hit(l,Y(seg.price),seg.event,r);
+    if(seg.next&&visual.layers.history){line(r,Y(seg.price),r,Y(seg.next.new_tp),tpColor,[],1.4);hit(r,Y(seg.next.new_tp),seg.next);}
+   }
+  }
+  if(selected){for(const [label,p,c] of [['E',price,entryColor],['SL',stop,stopColor],['TP',segments.at(-1).price,tpColor]])if(Number.isFinite(p))visual.axisLevels.push({label,price:p,color:c,y:Y(p)});}
+  if(!compare&&visual.layers.mae&&(selected||visual.preset==='debug'||visual.mode==='auto'))for(const e of events.filter(e=>e.kind==='New Actual Risk'&&e.trade_id===t.id)){
+   const x=visualX(e.time);if(x===null)continue;dot(x,Y(e.price),'#c28a29',e);line(x,Y(price),x,Y(e.price),'#c28a29',[2,4],.9);
+  }
+  if(exit){
+   const c=compare|| (exit.net>=0?'#16876b':'#c44755');arrow(end,Y(exit.price),t.side===1?1:-1,c,exit);
+   if(!compare&&(selected||scale.dx>=15))labels.push({x:end,y:Y(exit.price),text:(exit.net>=0?'+':'−')+'$'+visualFmt(Math.abs(exit.net))+' · '+(exit.initial_r>0?'+':'')+visualFmt(exit.initial_r)+'R',c,priority:selected});
   }
  }
- if(visual.mode==='inspect')for(const m of visual.compareMatches){const t=m.trade;if(t)renderTrade(t,m.run.visual.days[t.date]?.events||[],m.color)}
+ ctx.save();ctx.beginPath();ctx.rect(left,0,right-left,bottom);ctx.clip();
+ const firstIndex=Math.max(-past.length,scale.indexAt(left)-2),lastIndex=Math.min(state.index+(visualHistoryActive()?visualFuture.length:0),scale.indexAt(right)+2),firstBar=scale.barAt(firstIndex),lastBar=scale.barAt(lastIndex),firstDate=firstBar?.date||$('date').value,lastDate=lastBar?.date||$('date').value;
+ for(const date of visual.days.filter(d=>d>=firstDate&&d<=lastDate)){
+  if(cut!==null&&date!==$('date').value)continue;const d=visual.run.visual.days[date];if(!d)continue;const ev=visualEventsUntil(d,cut);
+  if(visual.layers.ema){let prior=null;for(const [stamp,value] of d.ema){const ready=visualStamp(stamp)+visual.run.params.frame-1;if(cut!==null&&(!cut||ready>visualStamp(cut)))continue;const x=visualX(stamp);if(x===null)continue;if(prior&&(inside(x)||inside(prior[0])))line(prior[0],prior[1],x,Y(value),'#526bc8',[],1.35);prior=[x,Y(value)];}}
+  const byTrade=new Map();for(const e of ev)if(e.trade_id!=null){if(!byTrade.has(e.trade_id))byTrade.set(e.trade_id,[]);byTrade.get(e.trade_id).push(e)}
+  if(visual.layers.positions)for(const t of visual.byDay.get(date)||[])renderTrade(t,byTrade.get(t.id)||[]);
+  if(visual.layers.orders){
+   let pending=null;const pendingLine=(e,endTime)=>{const a=visualX(e.time)??visualX(e.available),b=visualX(endTime),p=e.order?.level;if(a===null||b===null||b<left||a>right||!Number.isFinite(p))return;line(px(a),Y(p),px(b),Y(p),'#6384bd',[5,4]);hit(px(a),Y(p),e,px(b));};
+   for(const e of ev){if(e.kind==='Order Placed')pending=e;else if(pending&&['Order Filled','Order Cancelled','Order Rejected'].includes(e.kind)){pendingLine(pending,e.time);pending=null;}}
+   if(pending)pendingLine(pending,cut||ev.at(-1)?.time||pending.time);
+  }
+  if(visual.layers.signal||visual.layers.touch||visual.layers.pullback||visual.layers.debug||visual.layers.orders)for(const e of ev){
+   const kind=e.kind,signal=kind==='Signal Detected',touch=kind==='EMA Touch',armed=kind==='Setup Armed',order=['Order Placed','Order Cancelled','Order Rejected'].includes(kind),debug=['Signal Rejected','Setup Reset','Target Unchanged','Target Update Scheduled','Positive Zone Re-entry'].includes(kind);
+   if(!(signal&&visual.layers.signal||touch&&visual.layers.touch||armed&&visual.layers.pullback||order&&visual.layers.orders||debug&&visual.layers.debug||signal&&visual.layers.pullback))continue;
+   if(!visual.layers.debug&&visual.mode==='inspect'&&visual.selected&&e.order?.signal&&e.order.signal!==visual.selected.signal)continue;
+   const x=visualX(e.bar_time||e.available||e.time),p=touch&&Number.isFinite(e.ema)?e.ema:e.price??e.order?.level;if(x===null||!inside(x)||!Number.isFinite(p))continue;
+   const color=signal?'#bc9434':touch?'#8b65b7':debug?'#a45f64':'#778799';
+   if(signal&&visual.layers.signal||touch&&visual.layers.touch||armed&&visual.layers.pullback||order&&visual.layers.orders||debug&&visual.layers.debug)dot(x,Y(p),color,e,Math.max(2,Math.min(4,scale.dx*.25)));
+   if(armed&&visual.layers.pullback&&e.away_start){const z=visualX(e.away_start);if(z!==null){line(px(z),24,px(x),24,color,[3,3]);hit(px(z),24,e,px(x));}}
+   if(signal&&visual.layers.pullback&&e.pivot){const z=visualX(e.pivot);if(z!==null)for(const p of [e.pullback_high,e.pullback_low])if(Number.isFinite(p)){line(px(z),Y(p),px(x),Y(p),'#b99b53',[3,4]);hit(px(z),Y(p),e,px(x));}}
+  }
+ }
+ if(visual.mode==='inspect'&&visual.layers.positions)for(const m of visual.compareMatches){const t=m.trade;if(t)renderTrade(t,m.run.visual.days[t.date]?.events||[],m.color)}
+ labels.sort((a,b)=>Number(b.priority)-Number(a.priority));for(const p of labels)pill(p.x,p.y,p.text,p.c,p.priority);
  ctx.restore();
- if(cursor){const hit=visual.hits.find(p=>Math.hypot(p.x-cursor.x,p.y-cursor.y)<11);const box=$('visualHover');box.hidden=!hit;if(hit){const e=hit.event;box.textContent=e.kind+' · '+visualDisplay(e.time)+(e.old_tp!=null?' · '+visualFmt(e.old_tp)+' → '+visualFmt(e.new_tp):'')+(e.actual_risk_ticks!=null?' · AR '+visualFmt(e.actual_risk_ticks)+' ticks / $'+visualFmt(e.actual_risk_usd)+' · IR $'+visualFmt(e.initial_risk_usd)+' · '+visualFmt((e.actual_ratio||0)*100)+'%':'')+(e.kind==='Target Updated'?' · Active '+visualDisplay(e.time):'')+(e.reason?' · '+e.reason:'');box.style.left=Math.max(3,Math.min(w-250,cursor.x+10))+'px';box.style.top=Math.max(3,Math.min(h-60,cursor.y+10))+'px';}}else $('visualHover').hidden=true;
+ const hover=$('visualHover'),p=cursor?visualHit(cursor.x,cursor.y):null;hover.hidden=!p;
+ if(p){const e=p.event;hover.textContent=e.kind+' · '+visualDisplay(e.time)+(e.old_tp!=null?' · TP '+visualFmt(e.old_tp)+' → '+visualFmt(e.new_tp):e.initial_target!=null?' · Initial TP '+visualFmt(e.initial_target):'')+(e.actual_risk_ticks!=null?' · AR '+visualFmt(e.actual_risk_ticks)+'t / $'+visualFmt(e.actual_risk_usd):'')+(e.reason?' · '+e.reason:'');hover.style.left=Math.max(3,Math.min(w-260,cursor.x+12))+'px';hover.style.top=Math.max(3,Math.min(h-80,cursor.y+12))+'px';}
 }
