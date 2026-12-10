@@ -28,3 +28,5 @@ html[data-visual-sub="yes"] body>header,html[data-visual-sub="yes"] #workspace :
 html[data-visual-sub="yes"] #workspace:not(.mobile-workspace) main{grid-template-columns:minmax(0,1fr)}
 html[data-visual-sub="yes"] #workspace article{grid-column:1/-1}html[data-visual-sub="yes"] body>:is(#ta-inline-admin,#ta-admin-entry){display:none!important}
 @media(max-width:900px){#visualSide{position:absolute;inset:0 0 0 auto;width:min(85vw,310px);z-index:15;box-shadow:-6px 0 24px #0005}#visualTimeline{height:180px;max-height:26dvh}.visual-timeline-grid{grid-template-columns:1fr 1fr;overflow:auto}#visualPaths{grid-column:1/-1;max-height:110px}#visualExecution{position:absolute;inset:5% 0 0 0;z-index:14}#visualExecution>strong{min-height:24px}#visualBar{font-size:11px}#visualBar button{min-height:33px}}
+
+#visualTradeSummary{font:11px system-ui;max-height:160px;overflow:auto;padding:3px 0}#visualTradeSummary>div{padding:2px 0;border-bottom:1px solid var(--edge)}#visualSide details{flex:none;min-height:0}#visualSide details>summary{cursor:pointer;color:#d9b575;font-size:12px}#visualSide #visualTradeList{min-height:40px}
