@@ -26,7 +26,7 @@ function visualFilter(t,f){return f==='all'||f==='win'&&t.net>0||f==='loss'&&t.n
 function visualEventsUntil(day,cutoff){const events=day?.events||[];return cutoff===null?events:cutoff?events.filter(e=>(e.available||e.time)<=cutoff):[];}
 const visualPresets={clean:{ema:true,numbers:true,positions:true,history:true,signal:false,touch:false,pullback:false,mae:false,orders:false,debug:false},analysis:{ema:true,numbers:true,positions:true,history:true,signal:true,touch:true,pullback:true,mae:true,orders:false,debug:false},debug:{ema:true,numbers:true,positions:true,history:true,signal:true,touch:true,pullback:true,mae:true,orders:true,debug:true}};
 function visualSetPreset(mode){
- if(!visualPresets[mode])return;visual.preset=mode;visual.layers={...visualPresets[mode]};visualUpdateLayers();
+ if(!visualPresets[mode])return;visual.preset=mode;visual.layers={...visualPresets[mode]};if(!visual.sub&&(mode==='debug'||mode==='clean')){$('visualTimeline').hidden=mode==='clean';$('visualTimelineToggle').setAttribute('aria-expanded',String(mode==='debug'));}visualUpdateLayers();
 }
 function visualUpdateLayers(){
  visual.debug=visual.layers.debug;document.documentElement.dataset.visualPreset=visual.preset;
@@ -90,7 +90,7 @@ async function visualInit(user){
  canvas.addEventListener('wheel',()=>{visual.focusPending=false},{passive:true});
  $('visualNavToggle').hidden=mode!=='inspect';$('visualNavToggle').onclick=()=>{$('visualSide').hidden=!$('visualSide').hidden;$('visualNavToggle').setAttribute('aria-expanded',String(!$('visualSide').hidden));if(!$('visualSide').hidden&&visual.selected)$('visualTradeList').querySelector('[data-trade-id="'+visual.selected.id+'"]')?.scrollIntoView({block:'nearest'});queueDraw()};
  $('visualTimelineToggle').onclick=()=>{$('visualTimeline').hidden=!$('visualTimeline').hidden;$('visualTimelineToggle').setAttribute('aria-expanded',String(!$('visualTimeline').hidden));visual.lastTimeline='';visualRefresh();queueDraw()};
- $('visualFilter').onchange=()=>{visual.filter=$('visualFilter').value;visualRenderList()};$('visualSearch').oninput=visualRenderList;
+ $('visualFilter').onchange=()=>{visual.filter=$('visualFilter').value;visualRenderList();if(visual.shown.length&&!visual.shown.some(t=>t.id===visual.selected?.id))visualSelect(visual.shown[0]);$('visualQuickScope').value=visual.scope==='dd'?'dd':visual.scope==='all'&&['all','win','loss'].includes(visual.filter)?visual.filter:'custom'};$('visualSearch').oninput=visualRenderList;
  $('visualPrev').onclick=()=>visualNavigate(-1);$('visualNext').onclick=()=>visualNavigate(1);
  $('visualPrevWin').onclick=()=>visualNavigate(-1,t=>t.net>0);$('visualNextWin').onclick=()=>visualNavigate(1,t=>t.net>0);
  $('visualPrevLoss').onclick=()=>visualNavigate(-1,t=>t.net<0);$('visualNextLoss').onclick=()=>visualNavigate(1,t=>t.net<0);
@@ -105,7 +105,7 @@ async function visualInit(user){
 }
 function visualRenderList(){if(!visual||visual.mode!=='inspect'||visual.sub)return;const search=$('visualSearch').value.trim().toLowerCase();visual.shown=visual.run.trades.filter(t=>visual.ids.has(t.id)&&visualFilter(t,visual.filter)&&(!search||String(t.id).includes(search)||t.date.includes(search)));const root=$('visualTradeList');root.replaceChildren();const frag=document.createDocumentFragment();for(const t of visual.shown){const b=visualButton('',()=>visualSelect(t),'visual-trade');b.dataset.tradeId=t.id;b.setAttribute('aria-current',String(visual.selected?.id===t.id));const a=visualNode('span','#'+t.id+' · '+t.date+' · '+(t.side===1?'Long':'Short')),p=visualNode('strong',(t.net>0?'+':'')+'$'+visualFmt(t.net)+' · '+visualFmt(t.initial_r)+'R',t.net>=0?'positive':'negative');b.append(a,p);frag.append(b)}root.append(frag);$('visualCount').textContent=visual.shown.length+' / '+visual.run.trades.length;}
 function visualNavigate(dir,predicate=()=>true){if(!visual||$('workspace').inert)return;const rows=visual.shown.filter(predicate),cur=visual.selected?.id??(dir>0?-Infinity:Infinity);const candidates=rows.filter(t=>dir>0?t.id>cur:t.id<cur);const target=dir>0?candidates[0]:candidates.at(-1);if(target)visualSelect(target);}
-function visualSelect(t){if(!t||!visual||visual.mode!=='inspect')return;visual.selected=t;$('visualReplayAuto').disabled=$('visualReplayManual').disabled=false;visual.focusPending=true;visual.lastTimeline='';for(const b of $('visualTradeList').children)b.setAttribute('aria-current',String(+b.dataset.tradeId===t.id));$('visualTradeList').querySelector('[data-trade-id="'+t.id+'"]')?.scrollIntoView({block:'nearest'});visualMatchComparison();if($('date').value!==t.date){$('date').value=t.date;requestDay()}else{visualFocusTrade(t);visualRefresh();draw()}visualSync(t.date,t.entry_time);}
+function visualSelect(t){if(!t||!visual||visual.mode!=='inspect')return;visual.selected=t;$('visualReplayAuto').disabled=$('visualReplayManual').disabled=false;visual.focusPending=true;visual.pendingViewport=null;visual.pendingFocus=null;visual.lastTimeline='';visual.detailEvent=null;visual.pathStamp=null;$('visualDetail').textContent='აირჩიე მოვლენა.';$('visualPaths').textContent='Execution Inspector · OHLC paths';for(const b of $('visualTradeList').children)b.setAttribute('aria-current',String(+b.dataset.tradeId===t.id));$('visualTradeList').querySelector('[data-trade-id="'+t.id+'"]')?.scrollIntoView({block:'nearest'});visualMatchComparison();if($('date').value!==t.date){$('date').value=t.date;requestDay()}else{visualFocusTrade(t);visualRefresh();draw()}visualSync(t.date,t.entry_time);}
 function visualFocusWindow(first,last,beforeCount,afterCount,pastCount,futureEnd){
  const start=Math.max(-pastCount,first-beforeCount),end=Math.min(futureEnd,last+afterCount);
  return {start,end,count:Math.max(1,end-start+1)};
@@ -131,7 +131,7 @@ function visualIndexEvents(d,cut){
 function visualPriceLevelsForRange(visible){
  if(!visual||!visual.layers.positions||!visualAllowsAlgorithm()||!visible.length)return [];
  const t=visual.selected;if(!t)return [];
- const cut=visualCutoff(),day=visual.run.visual.days[t.date],events=visualEventsUntil(day,cut).filter(e=>e.trade_id===t.id),entry=events.find(e=>e.kind==='Order Filled');if(!entry)return [];
+ const cut=visualCutoff(),day=visual.run.visual.days[t.date],events=visualIndexEvents(day,cut).get(t.id)||[],entry=events.find(e=>e.kind==='Order Filled');if(!entry)return [];
  const start=visible[0],end=visible.at(-1),lo=barStamp(start.date||$('date').value,start.t),hi=barStamp(end.date||$('date').value,end.t)+ +$('frame').value;
  const exit=events.find(e=>e.kind==='Position Closed'),a=visualStamp(entry.time),b=visualStamp(exit?.time||cut);if(a>hi||b<lo)return [];
  return [entry.price,entry.stop,entry.initial_target,...events.filter(e=>e.kind==='Target Updated').map(e=>e.new_tp),exit?.price].filter(Number.isFinite);
@@ -153,7 +153,7 @@ function visualRefresh(){if(!visual||!state)return;const day=$('date').value,cut
  $('visualSelected').textContent=t&&closed?'#'+t.id+' · '+t.date+' · '+(t.side===1?'Long':'Short')+' · '+visualFmt(t.net)+'$ · '+visualFmt(t.initial_r)+'R · AR '+visualFmt(t.actual_risk_ticks)+'t · '+t.exit_reason:t&&visual.mode!=='inspect'?'Trade #'+t.id+' · '+day:day;
  if(!visual.sub){
  $('visualFrame').value=$('frame').value;$('visualZone').value=$('zone').value;$('visualMobileZone').value=$('zone').value;$('visualDateJump').value=$('visualMobileDate').value=day;visual.lastFrame=+$('frame').value;
- const root=$('visualTradeSummary'),key=[t?.id,cut,closed,$('zone').value,visual.mode].join('|');
+ const root=$('visualTradeSummary'),key=[t?.id,closed,$('zone').value,visual.mode].join('|');
  if(root.dataset.trade!==key){
  root.dataset.trade=key;root.replaceChildren();
  if(t&&closed){
