@@ -21,7 +21,9 @@ function finished(){
   return researchMode||!bars.length || (state.index===bars.length-1 && state.minute===bars[state.index].rows.length-1);
 }
 let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor,autoScale=true,manualRange=null;
-let crosshairOrderPrice=null;
+let crosshairOrderPrice=null,chartKnownCache=null;
+function chartKnown(){const current=revealed();if(chartKnownCache?.past===past&&chartKnownCache.current===current)return chartKnownCache.data;const data=past.concat(current);chartKnownCache={past,current,data,stamps:null};return data;}
+function chartStamps(known,date){if(chartKnownCache?.data===known&&chartKnownCache.date===date&&chartKnownCache.stamps)return chartKnownCache.stamps;const stamps=known.map(b=>barStamp(b.date||date,b.t));if(chartKnownCache?.data===known)Object.assign(chartKnownCache,{date,stamps});return stamps;}
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
 let referenceChart=localStorage.getItem('es-chart-style')!=='classic';
@@ -330,6 +332,7 @@ function refresh(){
   updateTicket();
   $('be').disabled=!p||!!state.guardLocked;$('reverse').disabled=!p||!!o||!!state.guardLocked;$('cancelOrders').disabled=!o;
   updatePanel();
+  if(typeof updateMobileTradeStatus==='function')updateMobileTradeStatus(p,unreal);
   draw();
 }
 $('partial').onclick=()=>{
@@ -385,7 +388,7 @@ function activeIndicatorSeries(){
  const config=[$('ema').checked?{kind:'EMA',period:20,color:referenceChart?'#4d64d9':'#e7aa41',visible:true}:null,...indicators].filter(x=>x?.visible);
  const signature=JSON.stringify([version,past.length,state.index,state.minute,config]);
  if(indicatorCache?.signature===signature)return indicatorCache.series;
- const known=[...past,...revealed()];
+ const known=chartKnown();
  const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);
  if(item.kind==='EMA'&&item.period===20&&$('session').value==='RTH'&&+$('frame').value===5){let ema=dayEmaSeed;for(let i=0;i<past.length;i++)if(Number.isFinite(past[i].ema20))values[i]=past[i].ema20;for(let i=past.length;i<known.length;i++){const b=known[i],previousEma=ema;ema=ema===null?b.c:ema+(b.c-ema)*2/21;values[i]=ema;if(i<known.length-1&&!(b.rows?.length===5&&b.rows.every((r,j)=>r[0]===b.t+j))){ema=previousEma;}}}
  let max=1;for(const n of values)if(n>max)max=n;return {...item,values,max}});
@@ -411,14 +414,13 @@ function draw(){
   }
   ctx.setTransform(d,0,0,d,0,0);
   ctx.clearRect(0,0,w,h);
-  $('quote').textContent='';
   if(!bars.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();$('shapeActions').hidden=true;return}
   const shift=Math.floor(offset);
   const end=state.index-shift;
-  const start=Math.max(-past.length,end-count+1);
+  const start=Math.max(-past.length,Math.floor(end-count+1));
   if(start<=-past.length+25)loadEarlier();
   const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
-  if(end>=0)visible.push(...revealed().slice(Math.max(0,start),end+1));
+  if(end>=0)for(const b of revealed().slice(Math.max(0,start),end+1))visible.push(b);
   if(!visible.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();$('shapeActions').hidden=true;return}
   const origin=count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>plotLeft()+(index-start+origin+.6)*dx;
@@ -432,8 +434,8 @@ function draw(){
   const unit=(h-54)/(high-low+2*pad)*zoomY;
   const top=(high+low)/2+(h-54)/2/unit+vertical/unit;
   const dx=(plotRight(w)-plotLeft())/count;
-  const frozen=(drag?.handle&&drag.scale)||labelDrag?.scale;
-  scale=frozen?{...frozen,levels}:{y:n=>30+(top-n)*unit,price:y=>tick(top-(y-30)/unit),dx,levels};
+  const frozen=(drag?.handle&&drag.scale)||labelDrag?.scale||shapeDrag?.scale;
+  scale=frozen?{...frozen,levels}:{y:n=>30+(top-n)*unit,price:y=>tick(top-(y-30)/unit),dx,levels,range:{low,high}};
   const {y,price}=scale;
   function line(x1,y1,x2,y2,color){
     ctx.strokeStyle=color;
@@ -453,22 +455,18 @@ function draw(){
     ctx.fillText(n.toFixed(2),referenceChart?5:w-61,py+4);
   }
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
-  if(referenceChart&&state.position&&(drag?.handle||labelDrag)){
+  if(state.position&&(drag?.handle||labelDrag)){
     const p=state.position,entry=y(p.entry);
     for(const [level,color] of [[p.stop,'#e8a63a'],[p.target,'#26a69a']])if(Number.isFinite(level)){ctx.fillStyle=color;ctx.globalAlpha=.14;ctx.fillRect(plotLeft(),Math.min(entry,y(level)),plotRight(w)-plotLeft(),Math.abs(entry-y(level)));ctx.globalAlpha=1;}
   }
   let hover=visible.at(-1),hoverIndex=start+visible.length-1+past.length;
   const series=activeIndicatorSeries();
+  for(const s of series){if(s.kind==='Volume'||s.kind==='ATR')continue;ctx.strokeStyle=s.color;ctx.beginPath();let connected=false;for(let i=0;i<visible.length;i++){const n=s.values[start+i+past.length];if(!Number.isFinite(n)){connected=false;continue}const x=xAt(start+i);if(connected)ctx.lineTo(x,y(n));else ctx.moveTo(x,y(n));connected=true;}ctx.stroke();}
   visible.forEach((b,i)=>{
     const x=xAt(start+i);
     const date=b.date||$('date').value;
     if(!i||date!==(visible[i-1].date||$('date').value)){
       if(!referenceChart){line(x-dx/2,25,x-dx/2,h-18,'#887445');ctx.fillStyle='#d7b97e';ctx.fillText(blindDay?'Session':date.slice(5),x,40);}
-    }
-    for(const s of series){
-      if(s.kind==='Volume'||s.kind==='ATR')continue;
-      const n=s.values[start+i+past.length],prev=s.values[start+i+past.length-1];
-      if(i&&n!=null&&prev!=null)line(x-dx,y(prev),x,y(n),s.color);
     }
     if(cursor&&Math.abs(cursor.x-x)<dx/2){hover=b;hoverIndex=start+i+past.length;}
     const bull=b.c>=b.o,color=referenceChart?'#171717':bull?'#36bda0':'#eb6572';
@@ -497,7 +495,8 @@ function draw(){
     });
     ctx.fillStyle=s.color;ctx.fillText(s.kind+(s.kind==='ATR'?' '+s.period:'')+' · '+(s.values[end+past.length]??0).toFixed(2),5,baseline-paneHeight+4);
   }
-  $('quote').textContent=(blindDay?time(hover.t,hover.date):localStamp(hover.t,hover.date))+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
+  const quoteText=(blindDay?time(hover.t,hover.date):localStamp(hover.t,hover.date))+' O '+hover.o+' H '+hover.h+' L '+hover.l+' C '+hover.c;
+  if($('quote').textContent!==quoteText)$('quote').textContent=quoteText;
   function mark(label,n,color,dashed=false){
     ctx.setLineDash(dashed?[5,4]:[]);line(plotLeft(),y(n),plotRight(w),y(n),color);ctx.setLineDash([]);
     ctx.fillStyle=color;
@@ -511,22 +510,22 @@ function draw(){
   }
   scale.xAt=xAt;
   scale.indexAt=x=>Math.round((x-plotLeft())/dx-.6+start-origin);
-  const frame=+$('frame').value,date=$('date').value,known=[...past,...revealed()];
-  const firstStamp=barStamp(known[0].date||date,known[0].t);
+  const frame=+$('frame').value,date=$('date').value,known=chartKnown(),stamps=chartStamps(known,date);
+  const firstStamp=stamps[0];
   scale.firstStamp=firstStamp;
-  const lastStamp=barStamp(known.at(-1).date||date,known.at(-1).t);
+  const lastStamp=stamps.at(-1);
   scale.lastStamp=lastStamp;
   scale.barAt=index=>known[index+past.length];
   scale.stampAt=index=>{
     const b=known[index+past.length];
-    if(b)return barStamp(b.date||date,b.t);
+    if(b)return stamps[index+past.length];
     return index < -past.length ? firstStamp+(index+past.length)*frame : lastStamp+(index-state.index)*frame;
   };
   scale.indexForStamp=stamp=>{
     if(stamp<firstStamp)return null;
     if(stamp>lastStamp)return state.index+(stamp-lastStamp)/frame;
     let lo=0,hi=known.length-1;
-    while(lo<hi){const mid=Math.ceil((lo+hi)/2),b=known[mid];if(barStamp(b.date||date,b.t)<=stamp)lo=mid;else hi=mid-1}
+    while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(stamps[mid]<=stamp)lo=mid;else hi=mid-1}
     return lo-past.length;
   };
   const sessionStudy=currentSessionStudy();
@@ -566,7 +565,7 @@ function priceZoom(current,logDelta){ // Numerical safety only: prevent overflow
  return Math.exp(Math.max(-14,Math.min(14,Math.log(current)+logDelta)));
 }
 function candleZoom(current,direction,available){const factor=direction>0?1.15:1/1.15;return Math.max(1,Math.min(Math.max(1,available),direction>0?Math.ceil(current*factor):Math.floor(current*factor)))}
-new ResizeObserver(draw).observe(canvas);
+new ResizeObserver(queueDraw).observe(canvas);
 canvas.onwheel=e=>{
   e.preventDefault();
   if(!scale)return;
@@ -596,7 +595,7 @@ canvas.onpointerdown=e=>{
   pause();
   canvas.setPointerCapture(e.pointerId);
   const handle=axis?undefined:Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
-  if(axis&&autoScale){autoScale=false;manualRange=null;$('autoScale').setAttribute('aria-pressed','false')}
+  if(axis&&autoScale){autoScale=false;manualRange=scale.range?{...scale.range}:null;$('autoScale').setAttribute('aria-pressed','false')}
   drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale,axis,zoomY};
 };
 canvas.onpointermove=e=>{

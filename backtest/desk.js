@@ -2,17 +2,17 @@
 const pointValue=p=>p.symbol==='MES'?5:50;
 const contract=p=>p.symbol||'ES';
 let tab='open',vertical=0,zoomY=1;
-const dates=new Map();
+const dates=new Map(),zoneFormatters=new Map(),nyHourFormatter=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit'}),nyOffsets=new Map();
 function localStamp(m,date=$('date').value){
   const zone=$('zone').value;
   const key=date+zone+m;
   if(dates.has(key))return dates.get(key);
   // ES sessions run Sunday evening through Friday. NY changes offset on Sunday before open.
   const day=Date.parse(date);
-  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit'}).format(day+12*3600000));
+  let hour=nyOffsets.get(date);if(hour===undefined){hour=Number(nyHourFormatter.format(day+12*3600000));nyOffsets.set(date,hour);}
   const instant=day+((12-hour)*60+m)*60000;
-  const value=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(instant);
-  dates.set(key,value);
+  let formatter=zoneFormatters.get(zone);if(!formatter){formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});zoneFormatters.set(zone,formatter);}
+  const value=formatter.format(instant);if(dates.size>24000)dates.clear();dates.set(key,value);
   return value;
 }
 function updatePanel(){
