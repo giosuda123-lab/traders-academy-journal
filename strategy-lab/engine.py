@@ -52,7 +52,7 @@ def path_step(state,minute,p,high_first):
     trace=p.get('trace',False); log=[]
     def record(kind,x,pos,segment,old_target=None):
         if trace:
-            log.append(dict(timestamp=t,segment=segment,event=kind,price=x,entry=pos['entry'] if pos else None,mae=pos['mae'] if pos else None,mfe=pos['mfe'] if pos else None,old_tp=old_target,new_tp=pos['target'] if pos else None,scheduled_tp=(pos.get('scheduled_target') or {}).get('new_target') if pos else None))
+            log.append(dict(timestamp=t,segment=segment,event=kind,price=x,entry=pos['entry'] if pos else None,mae=pos['mae'] if pos else None,mfe=pos['mfe'] if pos else None,old_tp=old_target,new_tp=pos['target'] if pos else None,scheduled_tp=(pos.get('scheduled_target') or {}).get('new_target') if pos else None,side=pos['side'] if pos else None,stop=pos['stop'] if pos else None,qty=pos['qty'] if pos else None,point=pos['point'] if pos else None,risk=pos['risk'] if pos else None,signal=pos.get('signal') if pos else None,initial_target=pos['initial_target'] if pos else None,initial_risk_usd=pos['risk']*pos['qty']*pos['point'] if pos else None,actual_risk_usd=pos['mae']*pos['qty']*pos['point'] if pos else None,actual_risk_ticks=pos['mae']/p['tick'] if pos else None,actual_ratio=pos['mae']/pos['risk'] if pos else None))
     pos=st['position']
     if pos and pos.get('scheduled_target'):
         event=pos.pop('scheduled_target');old=pos['target'];pos['target']=event['new_target'];pos['events'].append(dict(event,decision_timestamp=event['timestamp'],timestamp=t,activation_price=o));record('activate',o,pos,0,old)
@@ -73,11 +73,14 @@ def path_step(state,minute,p,high_first):
                 if pos: excursion(pos,end,t);record('mark',end,pos,i)
                 break
             _,_,kind,x=min(events)
-            if pos: excursion(pos,x,t)
+            if pos:
+                old_mae=pos['mae'];excursion(pos,x,t)
+                if pos['mae']>old_mae:record('mark',x,pos,i)
             if kind=='entry':
                 slip=p['slippage']*p['tick'] if order['kind']!='limit' else 0
                 pos=new_position(order,x+order['side']*slip,t,p); st['position']=pos; st['order']=None; filled=pos is not None; rejected=not filled
-                if pos is None: break
+                if pos is None:
+                    record('entry_rejected',x,None,i);break
                 record('entry',pos['entry'],pos,i)
             elif kind=='update':
                 old=pos['target'];change_target(pos,t,p);record('update' if old!=pos['target'] else 'return_no_change',x,pos,i,old)
@@ -87,7 +90,8 @@ def path_step(state,minute,p,high_first):
         if closed or rejected: break
     pos=st['position']
     if pos and p.get('dynamic_enabled',True) and p.get('target_timing','path')=='next_open' and pos['side']*(c-pos['entry'])>=p['return_ticks']*p['tick']-1e-9:
-        old=pos['target'];change_target(pos,t,p);record('schedule' if pos.get('scheduled_target') else 'close_no_change',c,pos,4,old)
+        old=pos['target'];was_armed=pos['dynamic_armed'] and pos['mae']>0;change_target(pos,t,p)
+        if was_armed:record('schedule' if pos.get('scheduled_target') else 'close_no_change',c,pos,4,old)
     if trace:st['audit_log']=log;st['audit_path']='H-L' if high_first else 'L-H'
     return st,closed,filled,rejected
 
@@ -112,4 +116,8 @@ def execute_minute(state,minute,p):
         def decision(r):
             z=r[0]['position'];return None if z is None else (z['mae'],z['dynamic_armed'],z['last_updated_mae'],z.get('scheduled_target'))
         if decision(a)!=decision(b):q['management_ambiguous']=True
+    if p.get('trace',False):
+        out=result[0]
+        if signature(a,True)!=signature(b,True) or (a[0].get('position') or {}).get('scheduled_target')!=(b[0].get('position') or {}).get('scheduled_target'):
+            out['visual_alternatives']=[dict(path=z[0]['audit_path'],events=z[0]['audit_log'],filled=z[2],rejected=z[3],exit=(z[1] or {}).get('exit'),exit_reason=(z[1] or {}).get('exit_reason')) for z in (a,b)]
     return result
