@@ -175,7 +175,7 @@ function openSession(){
 $('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
 $('manualDate').onchange=applyManualDate;
 $('manualDate').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();applyManualDate()}else if(e.key==='Escape'){e.stopPropagation();syncDateEntry()}};
-$('session').onchange=()=>{if(visual)$('session').value='RTH';openSession()};$('frame').onchange=()=>{if(visual)visual.focusPending=visual.mode==='inspect';openSession()};
+$('session').onchange=()=>{if(visual)$('session').value='RTH';openSession()};$('frame').onchange=()=>{if(visual){visualRememberViewport();visual.focusPending=visual.mode==='inspect'&&!visual.pendingViewport;}openSession()};
 let stepTimer=null;
 function pause(){
   if(stepTimer!==null){clearTimeout(stepTimer);stepTimer=null;}
