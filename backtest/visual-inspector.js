@@ -22,7 +22,7 @@ function visualSubset(run,scope){
  return t.map(x=>x.id);
 }
 function visualFilter(t,f){return f==='all'||f==='win'&&t.net>0||f==='loss'&&t.net<0||f==='long'&&t.side===1||f==='short'&&t.side===-1||f==='standard'&&['standard','both'].includes(t.signal_type)||f==='ii'&&['II','both'].includes(t.signal_type)||f==='dynamic'&&t.target_changes>0||f==='initial'&&!t.target_changes||f==='ambiguous'&&(t.ambiguous||t.management_ambiguous||t.excursion_ambiguous)}
-function visualEventsUntil(day,cutoff){const events=day?.events||[];return cutoff?events.filter(e=>(e.available||e.time)<=cutoff):events;}
+function visualEventsUntil(day,cutoff){const events=day?.events||[];return cutoff===null?events:cutoff?events.filter(e=>(e.available||e.time)<=cutoff):[];}
 function visualBlocksManual(){return !!visual&&visual.mode!=='manual'}
 function visualAllowsAlgorithm(){return !!visual&&(visual.mode!=='manual'||(visual.revealManual&&state&&finished()))}
 function visualCutoff(){if(!visual||visual.mode==='inspect')return null;const m=bars[state.index]?.rows[state.minute]?.[0];if(!Number.isFinite(m))return '';return $('date').value+'T'+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
@@ -37,9 +37,11 @@ async function visualInit(user){
  const byDay=new Map();for(const t of run.trades){if(!byDay.has(t.date))byDay.set(t.date,[]);byDay.get(t.date).push(t)}
  visual={id,owner:user.id,run,mode,scope,ids,selected:chosen,byDay,sub:visualQuery.get('visualSub')==='1',initialDate:chosen?.date||Object.keys(run.visual.days)[0],initial:true,focusPending:true,days:Object.keys(run.visual.days).sort(),filter:'all',debug:false,revealManual:false,compare:null,compareMatch:null,hits:[],shown:[],lastTimeline:'',pendingFocus:null};
  if(!visual.initialDate)throw Error('No sessions in this backtest');
+ for(const id of ['researchMode','session','filterDays','randomDay'])$(id).disabled=true;
  document.documentElement.dataset.visual=mode;if(visual.sub)document.documentElement.dataset.visualSub='yes';
  $('visualBar').hidden=visual.sub;$('visualSide').hidden=visual.sub||mode!=='inspect'||mobileWorkspace();$('visualTimeline').hidden=visual.sub||mobileWorkspace();
  $('visualLabLink').href='/strategy-lab/?visualRun='+encodeURIComponent(id);
+ $('visualConfigLabel').textContent='EMA '+run.params.ema+' · Signal '+run.params.frame+'m · '+(run.params.dynamic_enabled===false?'Fixed':run.params.target_timing||'path');
  $('visualModeLabel').textContent=mode==='inspect'?'Visual Backtest':mode==='auto'?'Automatic Strategy Replay':'Manual Comparison Replay';
  $('visualScopeLabel').textContent=mode==='inspect'?scope==='all'?'All Trades':scope==='dd'?'Maximum Drawdown':scope==='worst'?'Worst 10 trades':scope==='streak'?'Longest Losing Streak':'Drawdown Recovery (or remaining unrecovered interval)':'';
  $('visualReplayAuto').hidden=$('visualReplayManual').hidden=mode!=='inspect';$('visualReplayAuto').disabled=$('visualReplayManual').disabled=!chosen;$('visualReturn').hidden=mode==='inspect';$('visualReveal').hidden=mode!=='manual';$('visualDebugLabel').hidden=mode==='manual';$('visualSplit').hidden=mode!=='inspect'||visual.sub;
