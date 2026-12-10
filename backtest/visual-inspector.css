@@ -34,3 +34,46 @@ html[data-visual-sub="yes"] #workspace article{grid-column:1/-1}html[data-visual
 html[data-visual] #mobileControlGrid :is(#researchMode,#session,#filterDays,#randomDay){display:none!important}#visualConfigLabel{font-size:11px;color:var(--muted)}
 
 #visualCompare[multiple]{max-height:78px;padding:2px}#visualComparisonStatus{font:10px system-ui;max-height:76px;overflow:auto;white-space:normal}#visualComparisonStatus>div{padding:3px 0}
+
+/* Compact workspace: inspect uses a dedicated, non-scrolling control strip. */
+html[data-visual] body>:is(#ta-inline-admin,#ta-admin-entry){display:none!important}
+html[data-visual] #visualBar{overflow:visible;white-space:normal;display:flex;flex-wrap:wrap;gap:2px 8px;padding:3px 6px;min-height:0}
+.visual-main-controls,.visual-secondary-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+.visual-main-controls{flex:1 1 auto}.visual-secondary-controls{flex:0 1 auto}
+html[data-visual] #visualBar :is(button,select,input){font-size:11px;min-height:27px;height:27px;padding:3px 6px;border-radius:4px;line-height:1.1}
+html[data-visual] #visualBar a{font-size:11px;white-space:nowrap;text-decoration:none;color:#d9b575}
+html[data-visual] #visualModeLabel{display:none}
+html[data-visual="inspect"] body:has(#workspace:not([hidden]))>header{display:none!important}
+html[data-visual="inspect"] #workspace nav{display:none!important}
+html[data-visual="inspect"] #workspace #mobileDock{display:none!important}
+html[data-visual="inspect"] #workspace main{position:relative;overflow:hidden}
+html[data-visual="inspect"] #visualSummaryBar{flex:none;min-width:0;background:var(--panel);border-block:1px solid var(--edge);padding:3px 6px}
+#visualTradeSummary{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;max-height:none;overflow:visible;font:11px system-ui;padding:0}
+#visualTradeSummary .visual-summary-cell{display:flex;align-items:baseline;gap:4px;white-space:nowrap;min-width:0}
+.visual-summary-cell small{font-size:10px;color:var(--muted)}.visual-summary-cell b{font-weight:600;font-size:11px}
+.visual-summary-cell .positive,.visual-trade .positive{color:#36ad88}.visual-summary-cell .negative,.visual-trade .negative{color:#e36a76}
+#visualSide{gap:4px;padding:6px}#visualSide>header{flex:none;padding:1px 0;font-size:12px}
+#visualSide input,#visualSide select{min-height:27px;padding:3px 5px;font-size:11px}
+.visual-scope-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.visual-scope-buttons button{font-size:10px;padding:3px 1px;min-height:26px}
+.visual-trade{padding:5px 6px;gap:2px;font-size:11px;margin-bottom:2px;border-radius:3px}
+.visual-trade strong{font-size:11px}.visual-trade[aria-current=true]{background:var(--control);border-color:#caa55f}
+#visualSide details{max-height:35%;overflow:auto}
+#visualTimeline{height:min(190px,28dvh);max-height:28dvh}
+#visualTimeline>header button{min-height:22px;padding:0 6px}
+.visual-layer-list{display:grid;gap:8px;padding:8px 0}.visual-layer-list label{display:flex;align-items:center;gap:8px}
+.visual-more-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+html[data-visual="inspect"] #visualMoreDialog [data-visual-proxy="mobileSettings"],html[data-visual="inspect"] #visualMoreDialog [data-visual-proxy="mobileDraw"]{display:none}
+html[data-visual="inspect"] #workspace.mobile-workspace #tools{display:flex!important;flex-direction:row;overflow-x:auto;flex:none;height:34px;padding:1px 3px}
+html[data-visual="inspect"] #workspace.mobile-workspace #tools button{height:30px;min-height:30px;flex-basis:30px;width:30px}
+html[data-visual-sub="yes"] #workspace :is(#visualSummaryBar,#tools,#visualBar,#mobileDock){display:none!important}
+html[data-visual="auto"] #visualBar :is(#visualPrev,#visualNext,#visualFocus,#visualFrame,#visualZone,#visualDateJump,#visualPreset,#visualLayers,#visualMore,#visualFull,#visualSplit,#visualReplayManual),html[data-visual="manual"] #visualBar :is(#visualPrev,#visualNext,#visualFocus,#visualFrame,#visualZone,#visualDateJump,#visualPreset,#visualLayers,#visualMore,#visualFull,#visualSplit,#visualReplayManual){display:none!important}
+html[data-visual="auto"] #workspace nav,html[data-visual="manual"] #workspace nav{flex-wrap:wrap;overflow:visible;white-space:normal}
+@media(min-width:1200px){html[data-visual="inspect"] #workspace:not(.mobile-workspace) main:has(#visualSide:not([hidden])){grid-template-columns:42px minmax(0,1fr) 230px}}
+@media(max-width:1200px){html[data-visual="inspect"] #visualBar .visual-secondary-controls :is(#visualTimelineToggle,#visualLayers,#visualReplayManual,#visualSplit){display:none}html[data-visual="inspect"] #visualBar .visual-secondary-controls{flex:0 1 auto}}
+@media(max-width:760px){html[data-visual="inspect"] #visualBar{gap:2px;padding:3px 4px}html[data-visual="inspect"] #visualBar :is(button,select,input){font-size:11px;min-height:30px;height:30px;padding:3px 5px}.visual-main-controls{gap:3px}.visual-secondary-controls{gap:3px}
+html[data-visual="inspect"] #visualDateJump{max-width:122px}
+html[data-visual="inspect"] #visualTradeSummary{gap:2px 7px;font-size:10px}html[data-visual="inspect"] .visual-summary-cell small,html[data-visual="inspect"] .visual-summary-cell b{font-size:9px}
+html[data-visual="inspect"] #visualSide{width:min(80vw,280px)}html[data-visual="inspect"] #visualTimeline{height:150px;max-height:26dvh}
+}
+@media(max-height:600px){html[data-visual="inspect"] #visualSummaryBar{padding-block:1px}html[data-visual="inspect"] #visualTradeSummary{gap:2px 7px}}
