@@ -1,8 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=22');
+const worker=new Worker('engine.js?v=23');
 let past=[],before,version=0,loading=false;
+let visualFuture=[],visualAfter=null,visualLoadingFuture=false;
+function visualHistoryActive(){return visual?.mode==='inspect';}
+function visualLoadFuture(){if(!visualHistoryActive()||!visualAfter||visualLoadingFuture)return;visualLoadingFuture=true;worker.postMessage({futureHistory:true,after:visualAfter,version,frame:+$('frame').value});}
 function loadEarlier(){
   if(!before||loading)return;
   loading=true;
@@ -27,7 +30,7 @@ function finished(){
 }
 let userKey,db,source,rows=[],bars=[],state,key,timer,offset=0,count=80,scale,drag,cursor,autoScale=true,manualRange=null;
 let crosshairOrderPrice=null,chartKnownCache=null;
-function chartKnown(){const current=revealed();if(chartKnownCache?.past===past&&chartKnownCache.current===current)return chartKnownCache.data;const data=past.concat(current);chartKnownCache={past,current,data,stamps:null};return data;}
+function chartKnown(){const current=revealed(),future=visualHistoryActive()?visualFuture:null;if(chartKnownCache?.past===past&&chartKnownCache.current===current&&chartKnownCache.future===future)return chartKnownCache.data;const data=future?past.concat(current,future):past.concat(current);chartKnownCache={past,current,future,data,stamps:null};return data;}
 function chartStamps(known,date){if(chartKnownCache?.data===known&&chartKnownCache.date===date&&chartKnownCache.stamps)return chartKnownCache.stamps;const stamps=known.map(b=>barStamp(b.date||date,b.t));if(chartKnownCache?.data===known)Object.assign(chartKnownCache,{date,stamps});return stamps;}
 const say=text=>$('message').textContent=text;
 const tick=n=>Math.round(n*4)/4;
@@ -67,6 +70,7 @@ worker.onerror=()=>historyFail('ისტორიის დამუშავ�
 worker.onmessage=({data})=>{
   if(data.researchStats){renderResearchStats(data);return;}
   if(data.screener){if(data.id===filterRequest)receiveDayFilter(data);return;}
+  if(data.futureHistory){if(data.version!==version||!visualHistoryActive())return;visualFuture=visualFuture.concat(data.futureHistory);visualAfter=data.after;visualLoadingFuture=false;draw();return;}
   if(data.history){
     if(data.version!==version)return;
     past=data.history.concat(past);
@@ -158,7 +162,8 @@ function openSession(){
   past=[];
   loading=false;
   before=date;
-  loadEarlier();
+  visualFuture=[];visualAfter=visualHistoryActive()?date:null;visualLoadingFuture=false;
+  loadEarlier();visualLoadFuture();
   resetTools();
   if(researchMode){count=Math.max(12,bars.length+4);offset=-2;}else{count=defaultChartCount();offset=initialOffset();}
   vertical=0;zoomY=1;manualRange=null;autoScale=true;$('autoScale').setAttribute('aria-pressed','true');
@@ -401,7 +406,7 @@ function setupIndicators(){
 }
 function activeIndicatorSeries(){
  const config=[$('ema').checked&&!visualAllowsAlgorithm()?{kind:'EMA',period:20,color:referenceChart?'#4d64d9':'#e7aa41',visible:true}:null,...indicators].filter(x=>x?.visible);
- const signature=JSON.stringify([version,past.length,state.index,state.minute,config]);
+ const signature=JSON.stringify([version,past.length,visualHistoryActive()?visualFuture.length:0,state.index,state.minute,config]);
  if(indicatorCache?.signature===signature)return indicatorCache.series;
  const known=chartKnown();
  const series=config.map(item=>{const values=indicatorValues(known,item.kind,item.period,$('date').value);
@@ -434,10 +439,12 @@ function draw(){
   const end=state.index-shift;
   const start=Math.max(-past.length,Math.floor(end-count+1));
   if(start<=-past.length+25)loadEarlier();
-  const visible=past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
-  if(end>=0)for(const b of revealed().slice(Math.max(0,start),end+1))visible.push(b);
+  const chartEnd=state.index+(visualHistoryActive()?visualFuture.length:0);
+  if(visualHistoryActive()&&end>=chartEnd-25)visualLoadFuture();
+  const visible=visualHistoryActive()?chartKnown().slice(Math.max(0,start+past.length),Math.max(0,Math.min(end,chartEnd)+past.length+1)):past.slice(past.length+Math.min(0,start),past.length+Math.min(0,end+1));
+  if(!visualHistoryActive()&&end>=0)for(const b of revealed().slice(Math.max(0,start),end+1))visible.push(b);
   if(!visible.length){scale=null;$('tradeLabels').replaceChildren();hideCrosshairOrder();$('shapeActions').hidden=true;return}
-  const origin=count-visible.length+Math.min(0,shift)+offset-shift;
+  const origin=visualHistoryActive()?start-(end-count+1)+offset-shift:count-visible.length+Math.min(0,shift)+offset-shift;
   const xAt=index=>plotLeft()+(index-start+origin+.6)*dx;
   const levels=bracketLevels();
   const p=state.position,o=state.order;
@@ -519,7 +526,7 @@ function draw(){
     ctx.fillRect(x,y(n)-8,width,16);ctx.fillStyle='#ffffff';
     ctx.fillText(n.toFixed(2),x+4,y(n)+4);
   }
-  mark($('symbol').value,revealed().at(-1).c,referenceChart?'#474b52':'#a6b7cb',true);
+  if(!visualHistoryActive())mark($('symbol').value,revealed().at(-1).c,referenceChart?'#474b52':'#a6b7cb',true);
   for(const [name,n] of Object.entries(levels)){
     const parsed=orderForLevel(name),field=parsed?.field||name;mark('',n,['stop','pendingSL'].includes(field)?(referenceChart?'#df9b32':'#e75163'):['target','tp2','pendingTP'].includes(field)?'#20a884':(parsed?.order||state.position)?.side===-1?'#e53950':'#3286fa',field!=='entry'&&field!=='level');
   }
@@ -534,11 +541,11 @@ function draw(){
   scale.stampAt=index=>{
     const b=known[index+past.length];
     if(b)return stamps[index+past.length];
-    return index < -past.length ? firstStamp+(index+past.length)*frame : lastStamp+(index-state.index)*frame;
+    return index < -past.length ? firstStamp+(index+past.length)*frame : lastStamp+(index-chartEnd)*frame;
   };
   scale.indexForStamp=stamp=>{
     if(stamp<firstStamp)return null;
-    if(stamp>lastStamp)return state.index+(stamp-lastStamp)/frame;
+    if(stamp>lastStamp)return chartEnd+(stamp-lastStamp)/frame;
     let lo=0,hi=known.length-1;
     while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(stamps[mid]<=stamp)lo=mid;else hi=mid-1}
     return lo-past.length;
@@ -600,7 +607,7 @@ canvas.onwheel=e=>{
   queueDraw();
 };
 function limitOffset(n){
-  return Math.max(-Math.max(0,count-1),Math.min(Math.max(0,past.length+state.index),n));
+  return Math.max(-(visualHistoryActive()?visualFuture.length:0)-Math.max(0,count-1),Math.min(Math.max(0,past.length+state.index),n));
 }
 canvas.onpointerdown=e=>{
   if(e.button===2)return;
