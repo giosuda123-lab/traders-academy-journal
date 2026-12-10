@@ -32,3 +32,5 @@ html[data-visual-sub="yes"] #workspace article{grid-column:1/-1}html[data-visual
 #visualTradeSummary{font:11px system-ui;max-height:160px;overflow:auto;padding:3px 0}#visualTradeSummary>div{padding:2px 0;border-bottom:1px solid var(--edge)}#visualSide details{flex:none;min-height:0}#visualSide details>summary{cursor:pointer;color:#d9b575;font-size:12px}#visualSide #visualTradeList{min-height:40px}
 
 html[data-visual] #mobileControlGrid :is(#researchMode,#session,#filterDays,#randomDay){display:none!important}#visualConfigLabel{font-size:11px;color:var(--muted)}
+
+#visualCompare[multiple]{max-height:78px;padding:2px}#visualComparisonStatus{font:10px system-ui;max-height:76px;overflow:auto;white-space:normal}#visualComparisonStatus>div{padding:3px 0}
