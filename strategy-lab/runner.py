@@ -157,7 +157,7 @@ def run(path,params=None,progress=lambda x:None,capture=False):
                     st,closed,filled,reject=execute_minute(st,cur,p);rejected+=int(reject)
                     if capture:
                         log=st.pop('audit_log',[]);chosen=st.pop('audit_path',None);alternatives=st.pop('visual_alternatives',None)
-                        tid=len(trades)+1
+                        tid=len(trades)+1 if filled or closed or st['position'] else None
                         if alternatives:journal['ambiguous'].append(dict(time=t,trade_id=tid,ohlc=list(minute[1:5]),chosen=chosen,paths=alternatives))
                         for row in log:
                             kind=row['event'];detail={**row,'trade_id':tid,'path':chosen,'ohlc':list(minute[1:5])}
