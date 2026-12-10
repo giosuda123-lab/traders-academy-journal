@@ -57,6 +57,7 @@ async function init(){
   if(!user){say('ჯერ შედი ანგარიშში');return}
   userKey='replay:'+user.id;
   setupIndicators();loadChartStudies();
+  await visualInit(user);
   TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
   db=await historyDB();
   await openSharedHistory();
@@ -81,11 +82,13 @@ worker.onmessage=({data})=>{
     $('date').replaceChildren(...data.dates.map(d=>new Option(d,d)));
     const saved=JSON.parse(localStorage.getItem(userKey)||'{}');
     labPreview=/^\d{4}-\d{2}-\d{2}$/.test(labDate)&&data.rthDates.includes(labDate);
-    labInitialSeek=labPreview;
-    $('date').value=labPreview?labDate:data.dates.includes(saved.date)?saved.date:data.dates.find(d=>data.rthDates.includes(d))||data.dates[0];
+    labInitialSeek=labPreview&&!visual;
+    if(visual){if(!data.rthDates.includes(visual.initialDate)){say('Visual Backtest: historical date unavailable');return}labPreview=true;researchMode=visual.mode==='inspect';$('researchMode').value=researchMode?'research':'replay';document.documentElement.dataset.research=researchMode?'yes':'no';}
+    $('date').value=visual?visual.initialDate:labPreview?labDate:data.dates.includes(saved.date)?saved.date:data.dates.find(d=>data.rthDates.includes(d))||data.dates[0];
     $('session').value=labPreview?'RTH':saved.session||'RTH';
-    $('frame').value=labPreview?'5':saved.frame||'5';
+    $('frame').value=visual?(visual.sub?'1':['1','5','10','15','30'].includes(String(visual.run.params.frame))?String(visual.run.params.frame):'5'):labPreview?'5':saved.frame||'5';
     if(labPreview){$('labPreviewNotice').hidden=false;$('seekTime').value=labMinute(labTime)!==null?labTime:'09:30';}
+    if(visual){$('labPreviewNotice').textContent='Python Visual Backtest · isolated';$('session').value='RTH';}
 
     historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
     requestDay();
@@ -127,11 +130,12 @@ function openSession(){
   const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<960);
   bars=barsFor(active,+frame);
   const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
-  key=prefix+(labPreview?':strategy-lab-preview':'')+(researchMode?':research-v1':':timeline-v1');
+  key=prefix+(visual?':visual:'+visual.id+':'+visual.mode+':'+(visual.sub?'sub':'main')+':'+(visual.mode==='inspect'?'all':visual.selected?.id||'day'):labPreview?':strategy-lab-preview':'')+(researchMode?':research-v1':':timeline-v1');
   if(!labPreview)localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
   const legacy=researchMode||labPreview?null:localStorage.getItem(prefix+':'+frame);
   state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{...freshReplayCursor(bars),trades:[]};
   if(labInitialSeek){labInitialSeek=false;const m=labMinute(labTime);state={...freshReplayCursor(bars),replayMinute:m===null?null:Math.max(570,m-1),shapes:[],trades:[],orderHistory:[],extraOrders:[],capital:10000};}
+  if(visual?.initial){visual.initial=false;if(visual.mode!=='inspect'){const m=visual.selected?visualMinute(visual.selected.entry_time):570;state={...freshReplayCursor(bars),replayMinute:Math.max(bars[0]?.rows[0]?.[0]??570,m-50*visual.run.params.frame-1),shapes:[],trades:[],orderHistory:[],extraOrders:[],capital:10000};}}
   if(researchMode){state.position=null;state.order=null;state.extraOrders=[];state.trades=[];state.orderHistory=[];state.guardLocked=null;}
   state.shapes??=[];
   state.orderHistory??=[];
@@ -161,12 +165,12 @@ function openSession(){
   $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
   $('level').value=revealed().at(-1)?.c??'';
-  refresh();
+  refresh();if(visual)visualAfterSession();
 }
 $('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
 $('manualDate').onchange=applyManualDate;
 $('manualDate').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();applyManualDate()}else if(e.key==='Escape'){e.stopPropagation();syncDateEntry()}};
-$('session').onchange=$('frame').onchange=openSession;
+$('session').onchange=openSession;$('frame').onchange=()=>{if(visual)visual.focusPending=true;openSession()};
 let stepTimer=null;
 function pause(){
   if(stepTimer!==null){clearTimeout(stepTimer);stepTimer=null;}
@@ -186,8 +190,8 @@ function advanceMinute(){
   }else state.minute++;
   const bar=bars[state.index];
   const row=bar.rows[state.minute];
-  processMinute(state,row);
-  if(sessionGuard(state,row[4],row[0])){pause();say(state.guardLocked);}
+  if(!visualBlocksManual())processMinute(state,row);
+  if(!visualBlocksManual()&&sessionGuard(state,row[4],row[0])){pause();say(state.guardLocked);}
   if(finished()){
     pause();
     cancelPendingWhere(state,bar.rows.at(-1)[0],'Session ended',()=>true,'Expired');
@@ -255,7 +259,7 @@ $('seek').onclick=()=>{
 };
 $('collapse').onclick=()=>{const hidden=!$('log').hidden;$('log').hidden=hidden;$('collapse').textContent=hidden?'▴ Panel':'▾ Panel';localStorage.setItem('es-panel-hidden',hidden?'1':'0');};
 function openChartOrderMenu(price,x,y){
- if(!state||!scale||finished()||state.guardLocked||researchMode||$('workspace').inert||!Number.isFinite(price)||price<=0)return false;
+ if(!state||!scale||finished()||state.guardLocked||researchMode||visualBlocksManual()||$('workspace').inert||!Number.isFinite(price)||price<=0)return false;
  pause();const menu=$('chartMenu'),last=revealed().at(-1)?.c;if(!Number.isFinite(last))return false;
  $('contextPrice').textContent=price.toFixed(2);
  for(const button of menu.querySelectorAll('[data-order-side]')){
@@ -276,7 +280,7 @@ $('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 $('kind').onchange=()=>{$('level').disabled=$('kind').value==='Market';$('limitField').hidden=$('kind').value!=='Stop-Limit';if(state)refresh()};
 function submit(side){
-  if(researchMode||$('workspace').inert)return;
+  if(researchMode||visualBlocksManual()||$('workspace').inert)return;
   const kind=$('kind').value;
   const ticket=getTicket(side);if(ticket.error)return say(ticket.error);
   const order=ticket.order,{level,qty,risk,reward,fee,limit,slippage,symbol}=order;
@@ -317,7 +321,7 @@ $('exit').onclick=()=>{
 };
 function refresh(){
   const quote=revealed().at(-1);
-  if(!researchMode&&quote&&sessionGuard(state,quote.c,quote.rows.at(-1)[0])){pause();say(state.guardLocked)}
+  if(!researchMode&&!visualBlocksManual()&&quote&&sessionGuard(state,quote.c,quote.rows.at(-1)[0])){pause();say(state.guardLocked)}
   state.replayMinute=bars[state.index]?.rows[state.minute]?.[0]??null;
   try{localStorage.setItem(key,JSON.stringify(state))}catch{pause();say('შედეგი ვერ შეინახა')}
   const b=revealed().at(-1),p=state.position,o=state.order,t=state.trades;
@@ -326,9 +330,9 @@ function refresh(){
   $('quickBuy').disabled=$('quickSell').disabled=!!o||finished();
   $('quickBuy').textContent=b?'Buy '+b.c.toFixed(2):'Buy · Market';$('quickSell').textContent=b?'Sell '+b.c.toFixed(2):'Sell · Market';
   $('step').disabled=$('play').disabled=finished()||!!state.guardLocked;
-  $('quickBuy').disabled=$('quickSell').disabled=$('step').disabled;
+  $('quickBuy').disabled=$('quickSell').disabled=$('step').disabled||visualBlocksManual();
   $('guardStatus').textContent=state.guardLocked||'';
-  const allowed=side=>!$('step').disabled&&(!p||['Market','Stop'].includes($('kind').value)||($('kind').value==='Limit'&&p.side!==side));
+  const allowed=side=>!visualBlocksManual()&&!$('step').disabled&&(!p||['Market','Stop'].includes($('kind').value)||($('kind').value==='Limit'&&p.side!==side));
   $('buy').disabled=!allowed(1);$('sell').disabled=!allowed(-1);
   $('partial').disabled=!p;
   $('symbol').disabled=!!(p||o);
@@ -344,7 +348,7 @@ function refresh(){
   $('be').disabled=!p||!!state.guardLocked;$('reverse').disabled=!p||!!o||!!state.guardLocked;$('cancelOrders').disabled=!o;
   updatePanel();
   if(typeof updateMobileTradeStatus==='function')updateMobileTradeStatus(p,unreal);
-  draw();
+  visualRefresh();draw();
 }
 $('partial').onclick=()=>{
   const p=state.position,b=revealed().at(-1),qty=$('qty').valueAsNumber;
@@ -396,7 +400,7 @@ function setupIndicators(){
  $('indicatorClose').onclick=()=>$('indicatorDialog').close();
 }
 function activeIndicatorSeries(){
- const config=[$('ema').checked?{kind:'EMA',period:20,color:referenceChart?'#4d64d9':'#e7aa41',visible:true}:null,...indicators].filter(x=>x?.visible);
+ const config=[$('ema').checked&&!visualAllowsAlgorithm()?{kind:'EMA',period:20,color:referenceChart?'#4d64d9':'#e7aa41',visible:true}:null,...indicators].filter(x=>x?.visible);
  const signature=JSON.stringify([version,past.length,state.index,state.minute,config]);
  if(indicatorCache?.signature===signature)return indicatorCache.series;
  const known=chartKnown();
@@ -412,7 +416,7 @@ function queueDraw(){
 function hideCrosshairOrder(){crosshairOrderPrice=null;$('crosshairOrderPlus').hidden=true;}
 function renderCrosshairOrder(w,h){
  const button=$('crosshairOrderPlus'),size=mobileWorkspace()?34:23;
- if(!cursor||!scale||drag||shapeDrag||draft||tool!=='pan'||labelDrag||researchMode||finished()||state.guardLocked||$('workspace').inert||!$('chartMenu').hidden||cursor.x<plotLeft()||cursor.x>=plotRight(w)||cursor.y<0||cursor.y>=h-18){hideCrosshairOrder();return}
+ if(!cursor||!scale||drag||shapeDrag||draft||tool!=='pan'||labelDrag||researchMode||visualBlocksManual()||finished()||state.guardLocked||$('workspace').inert||!$('chartMenu').hidden||cursor.x<plotLeft()||cursor.x>=plotRight(w)||cursor.y<0||cursor.y>=h-18){hideCrosshairOrder();return}
  const n=scale.price(cursor.y);if(!Number.isFinite(n)||n<=0){hideCrosshairOrder();return}
  crosshairOrderPrice=n;button.style.left=(referenceChart?plotLeft():plotRight(w)-size)+'px';button.style.top=Math.max(0,Math.min(h-18-size,cursor.y-size/2))+'px';button.hidden=false;button.title='Order at '+n.toFixed(2);button.setAttribute('aria-label',button.title);
 }
@@ -545,6 +549,7 @@ function draw(){
   renderTradeLabels(y,w,h);
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
   markers(ctx,xAt,y,w,h);
+  visualDraw(ctx,w,h);
   renderTools(ctx,xAt,y,w,h);ctx.restore();syncShapeActions();
   if(cursor&&!drag?.handle){
     ctx.setLineDash([4,4]);
@@ -706,4 +711,4 @@ function setupResearch(){
 setupPremium();setupResearch();setupChartStudies();
 {const panel=localStorage.getItem('es-panel-hidden'),ticket=localStorage.getItem('es-ticket-hidden');$('log').hidden=panel==null?referenceChart:panel==='1';$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel';$('ticketPanel').hidden=ticket==null?referenceChart:ticket==='1';$('workspace').classList.toggle('ticket-closed',$('ticketPanel').hidden)}
 setupMobileWorkspace();
-init().catch(()=>say('ანგარიში ვერ გაიხსნა'));
+init().catch(e=>say(visualQuery.has('visualRun')?'Visual Backtest: '+e.message:'ანგარიში ვერ გაიხსნა'));
