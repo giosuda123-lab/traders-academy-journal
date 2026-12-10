@@ -398,6 +398,15 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
       if (typeof data==='string') return self.postMessage({date:data,rows:days[data],emaSeed:dayIndex[data]?.seed??null,chartContext:chartDayContext(dayIndex[data])});
       if(data.researchStats){const d=dayIndex[data.date];return self.postMessage({researchStats:true,id:data.id,date:data.date,stats:openingRangeStats(d,data.orBars,data.adrDays),gap:d?.gap??null,dayRange:d?.full?Math.max(...d.bars.map(b=>b.h))-Math.min(...d.bars.map(b=>b.l)):null});}
       if(data.screener){const matches=Object.values(dayIndex).filter(d=>matchDay(d,data.filters)).map(d=>d.date);return self.postMessage({screener:true,id:data.id,matches,total:Object.keys(dayIndex).length});}
+      if(data.futureHistory){
+        const dates=Object.keys(days),start=dates.indexOf(data.after)+1,finish=Math.min(dates.length,start+12),future=[];
+        for(const date of dates.slice(start,finish)){
+          const rows=days[date].filter(([m])=>m>=570&&m<960);
+          const indexed=data.frame===5?dayIndex[date]?.bars:null;
+          for(const {t,o,h,l,c,v,ema20} of indexed||barsFor(rows,data.frame))future.push({date,t,o,h,l,c,v,ema20});
+        }
+        return self.postMessage({futureHistory:future,after:finish<dates.length?dates[finish-1]:null,version:data.version});
+      }
       if (data.history) {
         const dates=Object.keys(days);
         const end=dates.indexOf(data.before);

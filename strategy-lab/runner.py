@@ -3,11 +3,11 @@ import csv,gzip,math,statistics,random,json,sys
 from datetime import datetime,timedelta
 from itertools import groupby
 from zoneinfo import ZoneInfo
-from strategy import EMASetup
+from strategy import EMASetup,standard_signal,ii_signal
 from engine import execute_minute,close_position
 
 STRATEGIES={'ema_pullback':EMASetup}
-DEFAULT=dict(strategy='ema_pullback',instrument='ES',frame=5,ema=20,away=18,body=.25,zone=.35,entry_ticks=1,stop_ticks=1,budget=1000,initial_r=1.,actual_mult=2.,start='09:30',end='16:00',cutoff=6,ii='directional',pending=1,touch_only=False,cycle='single',sizing='whole',mes_fallback=False,return_ticks=1,buffer=0,min_mode='ticks',min_ticks=4,min_ratio=.1,execution='conservative',fee=0.,slippage=0,reset_daily=True,ema_scope='rth',from_date='',to_date='',early_closes={},tick=.25,point=50.)
+DEFAULT=dict(dynamic_enabled=True,target_timing='path',strategy='ema_pullback',instrument='ES',frame=5,ema=20,away=18,body=.25,zone=.35,entry_ticks=1,stop_ticks=1,budget=1000,initial_r=1.,actual_mult=2.,start='09:30',end='16:00',cutoff=6,ii='directional',pending=1,touch_only=False,cycle='single',sizing='whole',mes_fallback=False,return_ticks=1,buffer=0,min_mode='ticks',min_ticks=4,min_ratio=.1,execution='conservative',fee=0.,slippage=0,reset_daily=True,ema_scope='rth',from_date='',to_date='',early_closes={},tick=.25,point=50.)
 # Explicit, dataset-observed contiguous shortened days; not an official exchange calendar.
 OBSERVED_SHORT={d:'13:00' for d in '2024-01-15 2024-02-19 2024-05-27 2024-06-19 2024-07-04 2024-09-02 2024-11-28 2025-01-20 2025-05-26 2025-06-19 2025-07-04 2025-09-01 2026-01-19 2026-02-16 2026-05-25 2026-06-19 2026-07-03 2026-09-07'.split()}
 OBSERVED_SHORT.update({d:'13:15' for d in '2024-07-03 2024-11-29 2024-12-24 2025-07-03 2025-11-28 2025-12-24'.split()})
@@ -33,7 +33,7 @@ def parameters(params):
     for k in ('budget','initial_r','actual_mult'):
         if not math.isfinite(p[k]) or p[k]<=0: raise ValueError('Invalid '+k)
     if not math.isfinite(p['fee']) or p['fee']<0: raise ValueError('Invalid fee')
-    for k,opts in dict(ii=('off','directional','classic'),cycle=('single','multiple'),sizing=('whole','normalized'),min_mode=('off','ticks','ratio'),execution=('conservative','optimistic','high_first','low_first'),ema_scope=('rth','all')).items():
+    for k,opts in dict(ii=('off','directional','classic'),cycle=('single','multiple'),sizing=('whole','normalized'),min_mode=('off','ticks','ratio'),execution=('conservative','optimistic','high_first','low_first'),ema_scope=('rth','all'),target_timing=('path','next_open')).items():
         if p[k] not in opts: raise ValueError('Invalid '+k)
     if hm(p['start'])%p['frame'] or hm(p['end'])%p['frame']: raise ValueError('Session bounds must align with signal timeframe')
     if hm(p['end'])<=hm(p['start']) or p['cutoff']*p['frame']>=hm(p['end'])-hm(p['start']): raise ValueError('Invalid session/cutoff')
@@ -81,12 +81,24 @@ def metrics(trades):
     vals=[t['net'] for t in trades];r=[t['initial_r'] for t in trades];a=[t['actual_r'] for t in trades if t['actual_r'] is not None];n=len(vals);win=[v for v in vals if v>0];loss=[v for v in vals if v<0];gross=sum(win);negative=-sum(loss);equity=peak=dd=0.;curve=[];peak_time=None;duration=0.;w=l=mw=ml=0
     for t,v in zip(trades,vals):
         stamp=datetime.fromisoformat(t['exit_time']);equity+=v
+        if peak_time is not None:duration=max(duration,(stamp-peak_time).total_seconds()/60 if equity-v<peak else 0)
         if equity>=peak: peak=equity;peak_time=stamp
         elif peak_time is None: peak_time=datetime.fromisoformat(t['entry_time'])
         dd=max(dd,peak-equity);duration=max(duration,(stamp-peak_time).total_seconds()/60 if equity<peak else 0);curve.append(dict(time=t['exit_time'],equity=equity,drawdown=equity-peak))
         w=w+1 if v>0 else 0;l=l+1 if v<0 else 0;mw=max(mw,w);ml=max(ml,l)
     mean=lambda x:statistics.mean(x) if x else None
-    return dict(trades=n,wins=len(win),losses=len(loss),breakeven=n-len(win)-len(loss),win_rate=100*len(win)/n if n else None,gross_profit=sum(max(0,t['gross']) for t in trades),gross_loss=sum(max(0,-t['gross']) for t in trades),net_winning_profit=gross,net_losing_loss=negative,net_profit=sum(vals),profit_factor=gross/negative if negative else None,expectancy=mean(vals),average_winner=mean(win),average_loser=mean(loss),average_reward_risk=mean(win)/-mean(loss) if win and loss else None,max_drawdown=dd,drawdown_minutes=duration,recovery_factor=sum(vals)/dd if dd else None,max_wins=mw,max_losses=ml,holding_minutes=mean([(datetime.fromisoformat(t['exit_time'])-datetime.fromisoformat(t['entry_time'])).total_seconds()/60 for t in trades]),avg_initial_risk=mean([t['initial_risk'] for t in trades]),avg_actual_risk=mean([t['actual_risk'] for t in trades]),avg_actual_ratio=mean([t['actual_risk']/t['initial_risk'] for t in trades]),net_initial_r=sum(r),expectancy_r=mean(r),net_actual_r=sum(a) if a else None,actual_r_n=len(a),small_actual=sum(t['small_actual'] for t in trades),ambiguous=sum(t['ambiguous'] for t in trades),excursion_ambiguous=sum(t['excursion_ambiguous'] for t in trades),fees=sum(t['fees'] for t in trades),slippage_cost=sum(t['slippage_cost'] for t in trades),curve=curve)
+    r_equity=r_peak=r_dd=0.;r_peak_time=None;r_duration=0.;r_under=False;r_curve=[];r_peak_index=0;r_duration_trades=0
+    for idx,(t,v) in enumerate(zip(trades,r),1):
+        stamp=datetime.fromisoformat(t['exit_time']);r_equity+=v
+        if r_under:r_duration=max(r_duration,(stamp-r_peak_time).total_seconds()/60);r_duration_trades=max(r_duration_trades,idx-r_peak_index)
+        if r_equity>=r_peak-1e-10:r_peak=max(r_equity,r_peak);r_peak_time=stamp;r_peak_index=idx;r_under=False
+        else:
+            if r_peak_time is None:r_peak_time=datetime.fromisoformat(t['entry_time'])
+            r_under=True;r_duration=max(r_duration,(stamp-r_peak_time).total_seconds()/60);r_duration_trades=max(r_duration_trades,idx-r_peak_index)
+        r_dd=max(r_dd,r_peak-r_equity);r_curve.append(dict(time=t['exit_time'],equity=r_equity,drawdown=r_equity-r_peak))
+    if r_under and trades:
+        horizon=datetime.fromisoformat(trades[-1]['exit_time']);r_duration=max(r_duration,(horizon-r_peak_time).total_seconds()/60)
+    return dict(state_ambiguous=sum(t.get('state_ambiguous',False) for t in trades),management_ambiguous=sum(t.get('management_ambiguous',False) for t in trades),drawdown_trades_r=r_duration_trades,max_drawdown_r=r_dd,drawdown_minutes_r=r_duration,recovery_factor_r=sum(r)/r_dd if r_dd else None,curve_r=r_curve,drawdown_open_r=r_under,trades=n,wins=len(win),losses=len(loss),breakeven=n-len(win)-len(loss),win_rate=100*len(win)/n if n else None,gross_profit=sum(max(0,t['gross']) for t in trades),gross_loss=sum(max(0,-t['gross']) for t in trades),net_winning_profit=gross,net_losing_loss=negative,net_profit=sum(vals),profit_factor=gross/negative if negative else None,expectancy=mean(vals),average_winner=mean(win),average_loser=mean(loss),average_reward_risk=mean(win)/-mean(loss) if win and loss else None,max_drawdown=dd,drawdown_minutes=duration,recovery_factor=sum(vals)/dd if dd else None,max_wins=mw,max_losses=ml,holding_minutes=mean([(datetime.fromisoformat(t['exit_time'])-datetime.fromisoformat(t['entry_time'])).total_seconds()/60 for t in trades]),avg_initial_risk=mean([t['initial_risk'] for t in trades]),avg_actual_risk=mean([t['actual_risk'] for t in trades]),avg_actual_ratio=mean([t['actual_risk']/t['initial_risk'] for t in trades]),net_initial_r=sum(r),expectancy_r=mean(r),net_actual_r=sum(a) if a else None,actual_r_n=len(a),small_actual=sum(t['small_actual'] for t in trades),ambiguous=sum(t['ambiguous'] for t in trades),excursion_ambiguous=sum(t['excursion_ambiguous'] for t in trades),fees=sum(t['fees'] for t in trades),slippage_cost=sum(t['slippage_cost'] for t in trades),curve=curve)
 
 def bucket(n,edges,labels): return next((lab for edge,lab in zip(edges,labels) if n<edge),labels[-1])
 def groups(trades):
@@ -110,8 +122,10 @@ def monte_carlo(trades,n=300):
         x.sort();return {str(q):x[round((n-1)*q)] for q in (.05,.5,.95)}
     return dict(samples=n,drawdown=qs(dds),losing_streak=qs(streaks),method='IID bootstrap; ignores serial dependence; not a forecast')
 
-def run(path,params=None,progress=lambda x:None):
+def run(path,params=None,progress=lambda x:None,capture=False):
     p=parameters(params or {});quality=dict(rows=0,duplicates=0,conflicting_duplicates=0,conflict_days=set(),skipped=[],shortened=[],sessions=0); setups=[STRATEGIES[p['strategy']](s,p) for s in (1,-1)];ema=None;warm=0;history=[];trades=[];st={'position':None,'order':None};rejected=0;seq=0
+    public_params=dict(p);visual={}
+    if capture:p['trace']=True
     start=hm(p['start']);finish=hm(p['end']);alpha=2/(1+p['ema']);last_day=None
     def update_ema(b):
         nonlocal ema,warm
@@ -127,6 +141,9 @@ def run(path,params=None,progress=lambda x:None):
             for setup in setups:setup.reset()
             history=[]
         st={'position':None,'order':None}
+        journal={'events':[],'ema':[],'ambiguous':[],'start':start,'end':end,'valid':valid}; last_mae=0.;closed_signal_bars=[]
+        def event(kind,t,**data):
+            if capture and active and valid:journal['events'].append(dict(kind=kind,time=t,seq=len(journal['events']),**data))
         source=allrows if p['ema_scope']=='all' else rth
         for b,rr in bars(source,p['frame']):
             within=bool(rr) and start<=minute_of(rr[0][0])<end
@@ -134,29 +151,86 @@ def run(path,params=None,progress=lambda x:None):
             if eligible:
                 for minute in rr:
                     t=minute[0].isoformat(timespec='minutes');m=minute_of(minute[0]);cur=(t,*minute[1:])
-                    if m>=end-p['cutoff']*p['frame'] or (st['order'] and st['order']['expires'] is not None and seq>=st['order']['expires']):st['order']=None
+                    if m>=end-p['cutoff']*p['frame'] or (st['order'] and st['order']['expires'] is not None and seq>=st['order']['expires']):
+                        if st['order']:event('Order Cancelled',t,order=dict(st['order']),reason='Session cutoff' if m>=end-p['cutoff']*p['frame'] else 'Order validity expired')
+                        st['order']=None
                     st,closed,filled,reject=execute_minute(st,cur,p);rejected+=int(reject)
+                    if capture:
+                        log=st.pop('audit_log',[]);chosen=st.pop('audit_path',None);alternatives=st.pop('visual_alternatives',None)
+                        tid=len(trades)+1 if filled or closed or st['position'] else None
+                        if alternatives:journal['ambiguous'].append(dict(time=t,trade_id=tid,ohlc=list(minute[1:5]),chosen=chosen,paths=alternatives))
+                        for row in log:
+                            kind=row['event'];detail={**row,'trade_id':tid,'path':chosen,'ohlc':list(minute[1:5])}
+                            if kind=='entry':
+                                last_mae=0.;event('Order Filled',t,**detail);event('Stop Loss Placed',t,**detail);event('Initial Target Placed',t,**detail)
+                            elif kind=='entry_rejected':event('Order Rejected',t,**detail,reason='Invalid fill risk or position size')
+                            else:
+                                if row['mae'] is not None and row['mae']>last_mae+1e-9:
+                                    last_mae=row['mae'];event('New Actual Risk',t,**detail)
+                                if kind in ('update','return_no_change','schedule','close_no_change'):
+                                    event('Positive Zone Re-entry',t,**detail)
+                                    if kind=='update':event('Target Updated',t,**detail,reason='Actual Risk Updated')
+                                    elif kind=='schedule':event('Target Update Scheduled',t,**detail,reason='Actual Risk Updated; next minute open')
+                                    elif kind=='return_no_change' or kind=='close_no_change':
+                                        a=row['mae'];risk=row['risk'];small=a<=0 or (p['min_mode']=='ticks' and a+1e-9<p['min_ticks']*p['tick']) or (p['min_mode']=='ratio' and a+1e-9<p['min_ratio']*risk)
+                                        event('Target Unchanged',t,**detail,reason='Minimum Actual Risk' if small else 'No new target / not armed')
+                                elif kind=='activate':event('Target Updated',t,**detail,reason='Scheduled target activated at minute open')
+                                elif kind in ('SL','TP'):event('Stop Loss Hit' if kind=='SL' else 'Take Profit Hit',t,**detail)
+                        if closed:event('Position Closed',t,trade_id=tid,price=closed['exit'],mae=closed['mae'],mfe=closed['mfe'],new_tp=closed['target'],reason=closed['exit_reason'],net=closed['net'],initial_r=closed['initial_r'])
                     if filled:
                         side=(closed or st['position'])['side'];next(s for s in setups if s.side==side).fill()
                     if closed:trades.append(dict(closed,id=len(trades)+1,date=day))
                     if m==end-1 and st['position']:
-                        closed=close_position(st['position'],minute[4],t,'Session close',p,p['slippage']*p['tick']);trades.append(dict(closed,id=len(trades)+1,date=day));st['position']=None
+                        closed=close_position(st['position'],minute[4],t,'Session close',p,p['slippage']*p['tick']);event('Position Closed',t,trade_id=len(trades)+1,price=closed['exit'],mae=closed['mae'],mfe=closed['mfe'],new_tp=closed['target'],reason=closed['exit_reason'],net=closed['net'],initial_r=closed['initial_r']);trades.append(dict(closed,id=len(trades)+1,date=day));st['position']=None
                 seq+=1
             if not b:continue
             update_ema(b);b['ema']=ema
+            if capture and active and valid and within:journal['ema'].append([b['time'],ema]);closed_signal_bars.append(b)
             if not eligible or warm<p['ema']:continue
             history=(history+[b])[-3:]
             candidates=[]
+            close_time=(rr[-1][0]+timedelta(minutes=1)).isoformat(timespec='minutes');available=rr[-1][0].isoformat(timespec='minutes')
             for setup in setups:
+                was_armed=setup.armed;was_active=setup.active;was_used=setup.used
                 signal,reset=setup.bar(b,history)
-                if reset and st['order'] and st['order']['side']==setup.side:st['order']=None
+                if capture:
+                    o,h,l,c=b['ohlc'];side=setup.side;r=h-l;body=abs(c-o)/r if r else None;location=((c-l) if side==1 else (h-c))/r if r else None
+                    details=dict(side=side,bar_time=b['time'],available=available,price=c,ema=ema,body=body,closing_location=location,bars_away=setup.distance,pivot=setup.pivot,touch=setup.touch,adverse_extreme=side*setup.extreme if setup.extreme is not None else None)
+                    if reset:event('Setup Reset',close_time,**details,reason='Two bars on opposite side of EMA')
+                    if setup.armed and not was_armed:event('Setup Armed',close_time,**details,away_start=setup.cycle_start)
+                    if setup.active and not was_active:event('EMA Touch',close_time,**details)
+                    if signal:
+                        pb=[x for x in closed_signal_bars if setup.pivot and x['time']>=setup.pivot]
+                        complete=bool(pb and pb[0]['time']==setup.pivot)
+                        event('Signal Detected',close_time,**details,order=dict(signal),pullback_high=max(x['ohlc'][1] for x in pb) if complete else None,pullback_low=min(x['ohlc'][2] for x in pb) if complete else None,pullback_range_basis='Observed closed bars from pivot through signal; not an additional strategy criterion')
+                    elif setup.active and not reset:
+                        reasons=[]
+                        if p['cycle']=='single' and was_used:reasons.append('Cycle already used')
+                        if p['touch_only'] and (l if side==1 else -h)>side*ema:reasons.append('Signal must touch EMA')
+                        if not standard_signal(b,side,p['body'],p['zone']):
+                            if not r:reasons.append('Zero range')
+                            elif side*(c-o)<=0:reasons.append('Standard direction failed')
+                            if body is not None and abs(c-o)+1e-9<p['body']*r:reasons.append('Body below threshold')
+                            if location is not None and location*r+1e-9<(1-p['zone'])*r:reasons.append('Closing location outside zone')
+                        if not ii_signal(history,side,p['ii']):reasons.append('Inside Inside condition failed')
+                        event('Signal Rejected',close_time,**details,reason='; '.join(reasons) or 'Setup not eligible')
+                if reset and st['order'] and st['order']['side']==setup.side:
+                    event('Order Cancelled',close_time,available=available,order=dict(st['order']),reason='Setup reset');st['order']=None
                 if signal:candidates.append(signal)
             if not st['position'] and not st['order'] and minute_of(rr[-1][0])+1<end-p['cutoff']*p['frame'] and len(candidates)==1:
                 st['order']=dict(candidates[0],signal_close=(rr[-1][0]+timedelta(minutes=1)).isoformat(timespec='minutes'),expires=seq+p['pending'] if p['pending'] else None)
+                event('Order Placed',close_time,available=available,order=dict(st['order']),price=st['order']['level'])
+            elif candidates:
+                for candidate in candidates:event('Signal Rejected',close_time,available=available,bar_time=b['time'],order=dict(candidate),price=candidate['level'],reason='Position open' if st['position'] else 'Pending order exists' if st['order'] else 'Session cutoff' if minute_of(rr[-1][0])+1>=end-p['cutoff']*p['frame'] else 'Conflicting candidates')
+        if capture and active and valid:
+            if st['order']:event('Order Cancelled',rth[-1][0].isoformat(timespec='minutes'),order=dict(st['order']),reason='Session end')
+            visual[day]=journal
         if di%10==0:progress(dict(days=di+1,date=day,rows=quality['rows'],trades=len(trades)))
         last_day=day
     quality['conflict_days']=sorted(quality['conflict_days']);quality['last_day']=last_day;quality['rejected_orders']=rejected
-    return dict(params=p,quality=quality,metrics=metrics(trades),groups=groups(trades),monte_carlo=monte_carlo(trades),trades=trades)
+    result=dict(params=public_params,quality=quality,metrics=metrics(trades),groups=groups(trades),monte_carlo=monte_carlo(trades),trades=trades)
+    if capture:result['visual']=dict(version=1,days=visual,assumption='Simulated OHLC paths; sequence within minute, not tick timestamps')
+    return result
 
 def trade_chart(path,params,day,frame=5):
     p=parameters(params);quality=dict(rows=0,duplicates=0,conflicting_duplicates=0,conflict_days=set());ema=None;alpha=2/(p['ema']+1)

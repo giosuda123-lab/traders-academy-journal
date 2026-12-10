@@ -1,0 +1,36 @@
+/* Added only in Visual Backtest mode. Existing Bar Replay stays the chart engine. */
+#visualBar,#visualTimeline{flex:none;background:var(--panel);border-top:1px solid var(--edge);min-width:0}
+#visualBar{display:flex;gap:5px;align-items:center;overflow-x:auto;white-space:nowrap;padding:5px 8px;min-height:40px}
+#visualBar strong{color:#dfb96e}#visualBar label{display:flex;align-items:center;gap:4px}#visualBar button{flex:none}
+#visualSide{display:flex;flex-direction:column;min-height:0;min-width:0;padding:8px;gap:6px;background:var(--panel);border-left:1px solid var(--edge);overflow:hidden}
+#visualSide>header,#visualTimeline>header{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:5px 0;border:0;min-height:0;background:none}
+#visualSide input,#visualSide select{width:100%;min-width:0;box-sizing:border-box}
+#visualSide .visual-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px}#visualSide .visual-actions button{font-size:11px;padding:5px}
+#visualTradeList{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:thin}
+.visual-trade{display:grid;gap:4px;text-align:left;width:100%;white-space:normal;margin-bottom:4px;padding:7px;border:1px solid var(--edge);border-radius:5px;font:12px system-ui;background:var(--control);color:var(--ink)}
+.visual-trade[aria-current=true]{border-color:#caa55f;box-shadow:inset 2px 0 #caa55f}.visual-trade small{color:var(--muted);font-size:10px}.visual-trade .positive{color:#35aa83}.visual-trade .negative{color:#e56d77}
+#visualTimeline{padding:3px 8px;min-height:0;max-height:30dvh;height:200px;display:flex;flex-direction:column;overflow:hidden}
+#visualTimeline>header{padding:3px 0;color:#dfb96e;font-size:12px}#visualTimeline>header small{color:var(--muted)}
+.visual-timeline-grid{display:grid;grid-template-columns:1.1fr 1fr 1fr;min-height:0;gap:8px;flex:1}
+#visualEvents,#visualDetail,#visualPaths{overflow:auto;min-height:0;min-width:0;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--edge);border-radius:4px;padding:5px;font:11px system-ui;white-space:normal;overflow-wrap:anywhere}
+#visualEvents button{width:100%;padding:4px 6px;min-height:27px;font-size:11px;text-align:left;white-space:normal;display:block;margin-bottom:2px}#visualDetail>div,#visualPaths details>div{padding:3px 0;border-bottom:1px solid var(--edge)}#visualPaths p{margin:4px 0;color:var(--muted);font-size:11px}
+#visualHover{position:absolute;z-index:9;pointer-events:none;max-width:245px;background:#24272d;color:white;border:1px solid #666;border-radius:5px;padding:7px;font:11px system-ui;line-height:1.35;white-space:normal;box-shadow:0 2px 10px #0004}
+#visualExecution{min-height:0;min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--edge);overflow:hidden;background:var(--panel)}#visualExecution>strong{padding:4px 7px;color:#dfb96e;font-size:11px}#visualExecution iframe{flex:1;width:100%;min-height:0;border:0;background:#141414}
+html[data-visual] #workspace :is(#researchMode,#filterDays,#researchNotice,#researchSummary,#session){display:none!important}
+html[data-visual="inspect"] #workspace :is(#ticketPanel,#chartMarket,#tradeLabels,#ticket,#mobileTrade,#mobileOrders,#mobileTradePnl,#log,footer,#replayBar){display:none!important}
+html[data-visual="auto"] #workspace :is(#ticketPanel,#chartMarket,#tradeLabels,#ticket,#mobileTrade,#mobileOrders,#log,footer,#crosshairOrderPlus){display:none!important}
+html[data-visual="inspect"] #workspace:not(.mobile-workspace) main{grid-template-columns:42px minmax(0,1fr)}
+html[data-visual="inspect"] #workspace:not(.mobile-workspace) main:has(#visualSide:not([hidden])){grid-template-columns:42px minmax(0,1fr) minmax(210px,270px)}
+html[data-visual="inspect"] #workspace:not(.mobile-workspace) main:has(#visualExecution:not([hidden])){grid-template-columns:42px minmax(0,1fr) minmax(0,1fr)}
+html[data-visual="inspect"] #workspace:not(.mobile-workspace) main:has(#visualExecution:not([hidden])):has(#visualSide:not([hidden])){grid-template-columns:42px minmax(0,1fr) minmax(0,1fr) minmax(190px,245px)}
+html[data-visual="auto"] #workspace:not(.mobile-workspace) main{grid-template-columns:42px minmax(0,1fr)}
+html[data-visual-sub="yes"] body>header,html[data-visual-sub="yes"] #workspace :is(nav,#tools,#mobileDock,#visualBar,#visualTimeline,#visualSide,#visualExecution,#mobileFavoriteBar){display:none!important}
+html[data-visual-sub="yes"] #workspace:not(.mobile-workspace) main{grid-template-columns:minmax(0,1fr)}
+html[data-visual-sub="yes"] #workspace article{grid-column:1/-1}html[data-visual-sub="yes"] body>:is(#ta-inline-admin,#ta-admin-entry){display:none!important}
+@media(max-width:900px){#visualSide{position:absolute;inset:0 0 0 auto;width:min(85vw,310px);z-index:15;box-shadow:-6px 0 24px #0005}#visualTimeline{height:180px;max-height:26dvh}.visual-timeline-grid{grid-template-columns:1fr 1fr;overflow:auto}#visualPaths{grid-column:1/-1;max-height:110px}#visualExecution{position:absolute;inset:5% 0 0 0;z-index:14}#visualExecution>strong{min-height:24px}#visualBar{font-size:11px}#visualBar button{min-height:33px}}
+
+#visualTradeSummary{font:11px system-ui;max-height:160px;overflow:auto;padding:3px 0}#visualTradeSummary>div{padding:2px 0;border-bottom:1px solid var(--edge)}#visualSide details{flex:none;min-height:0}#visualSide details>summary{cursor:pointer;color:#d9b575;font-size:12px}#visualSide #visualTradeList{min-height:40px}
+
+html[data-visual] #mobileControlGrid :is(#researchMode,#session,#filterDays,#randomDay){display:none!important}#visualConfigLabel{font-size:11px;color:var(--muted)}
+
+#visualCompare[multiple]{max-height:78px;padding:2px}#visualComparisonStatus{font:10px system-ui;max-height:76px;overflow:auto;white-space:normal}#visualComparisonStatus>div{padding:3px 0}
