@@ -69,6 +69,20 @@ class Tests(unittest.TestCase):
     self.assertGreaterEqual(datetime.fromisoformat(trade['entry_time']),datetime.fromisoformat(trade['signal'])+timedelta(minutes=5))
     self.assertLess(trade['entry_time'][11:],'15:30')
    self.assertTrue(r['trades'],'fixture must generate a trade')
+ def test_no_entry_in_last_six(self):
+  from datetime import datetime,timedelta
+  with tempfile.NamedTemporaryFile(mode='w',suffix='.csv') as f:
+   w=csv.writer(f);w.writerow(['datetime_et','open','high','low','close','volume']);t=datetime(2026,1,2,9,30)
+   for i in range(390):
+    j=i//5;price=100 if j<52 else 100+(j-51)*2
+    if j==71:o,h,l,c=117,144,113,143
+    elif j==72:o,h,l,c=145,150,145,149
+    else:o,h,l,c=price,price+.5,price-.5,price
+    w.writerow([(t+timedelta(minutes=i)).isoformat(),o,h,l,c,1])
+   f.flush();r=run(f.name,dict(ema=20,away=18,instrument='MES',sizing='normalized',ii='off'))
+   self.assertEqual(r['metrics']['trades'],0)
+   r=run(f.name,dict(ema=20,away=18,instrument='MES',sizing='normalized',ii='off',cutoff=0))
+   self.assertTrue(r['trades'],'same fixture should trade without cutoff')
  def test_sizing(self):
   q,p=self.position();self.assertEqual(q['qty'],20);q,p=self.position(sizing='normalized',budget=123);self.assertAlmostEqual(q['risk']*q['qty']*q['point'],123)
 if __name__=='__main__':unittest.main()
