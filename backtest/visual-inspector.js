@@ -39,6 +39,7 @@ async function visualInit(user){
  if(!visual.initialDate)throw Error('No sessions in this backtest');
  document.documentElement.dataset.visual=mode;if(visual.sub)document.documentElement.dataset.visualSub='yes';
  $('visualBar').hidden=visual.sub;$('visualSide').hidden=visual.sub||mode!=='inspect'||mobileWorkspace();$('visualTimeline').hidden=visual.sub||mobileWorkspace();
+ $('visualLabLink').href='/strategy-lab/?visualRun='+encodeURIComponent(id);
  $('visualModeLabel').textContent=mode==='inspect'?'Visual Backtest':mode==='auto'?'Automatic Strategy Replay':'Manual Comparison Replay';
  $('visualScopeLabel').textContent=mode==='inspect'?scope==='all'?'All Trades':scope==='dd'?'Maximum Drawdown':scope==='worst'?'Worst 10 trades':scope==='streak'?'Longest Losing Streak':'Drawdown Recovery (or remaining unrecovered interval)':'';
  $('visualReplayAuto').hidden=$('visualReplayManual').hidden=mode!=='inspect';$('visualReturn').hidden=mode==='inspect';$('visualReveal').hidden=mode!=='manual';$('visualDebugLabel').hidden=mode==='manual';$('visualSplit').hidden=mode!=='inspect'||visual.sub;
