@@ -166,6 +166,7 @@ function pause(){
 }
 function advanceMinute(){
   if(finished()||state.guardLocked)return pause();
+  if(mobileWorkspace()){cursor=null;$('chartMenu').hidden=true;hideCrosshairOrder();}
   const wasPending=!!state.order;
   const closed=state.trades.length;
   const oldIndex=state.index;
@@ -251,7 +252,7 @@ function openChartOrderMenu(price,x,y){
   const side=+button.dataset.orderSide,kind=(price-last)*side>0?'Stop':'Limit';
   button.textContent=(side===1?'Buy ':'Sell ')+kind+' · '+price.toFixed(2);
   button.disabled=price===last||!!(state.position&&kind==='Limit'&&side===state.position.side);
-  button.onclick=()=>{menu.hidden=true;$('sizeMode').value='qty';$('qty').value=$('quickQty').value;$('kind').value=kind;$('kind').onchange();$('level').value=price;submit(side);draw()};
+  button.onclick=()=>{menu.hidden=true;if(mobileWorkspace())cursor=null;$('sizeMode').value='qty';$('qty').value=$('quickQty').value;$('kind').value=kind;$('kind').onchange();$('level').value=price;submit(side);draw()};
  }
  menu.hidden=false;menu.style.left=Math.max(0,Math.min(x,canvas.clientWidth-(menu.offsetWidth||190)-4))+'px';menu.style.top=Math.max(0,Math.min(y,canvas.clientHeight-(menu.offsetHeight||160)-22))+'px';hideCrosshairOrder();return true;
 }
@@ -259,7 +260,7 @@ $('chart').oncontextmenu=e=>{e.preventDefault();if(!scale||e.pointerType==='touc
 $('crosshairOrderPlus').onpointerdown=e=>{e.preventDefault();e.stopPropagation()};
 $('crosshairOrderPlus').onclick=e=>{e.preventDefault();e.stopPropagation();if(crosshairOrderPrice!==null&&cursor)openChartOrderMenu(crosshairOrderPrice,referenceChart?plotLeft()+8:cursor.x,cursor.y)};
 $('crosshairOrderPlus').onpointerleave=e=>{if(e.pointerType==='touch'||e.relatedTarget===canvas||!$('chartMenu').hidden)return;cursor=null;draw()};
-$('contextClose').onclick=()=>{$('chartMenu').hidden=true;draw()};
+$('contextClose').onclick=()=>{$('chartMenu').hidden=true;if(mobileWorkspace())cursor=null;draw()};
 $('ticket').onclick=()=>{const hidden=!$('ticketPanel').hidden;$('ticketPanel').hidden=hidden;$('workspace').classList.toggle('ticket-closed',hidden);localStorage.setItem('es-ticket-hidden',hidden?'1':'0');};
 
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
@@ -594,22 +595,23 @@ canvas.onpointerdown=e=>{
   if(!axis&&startTool(e))return;
   pause();
   canvas.setPointerCapture(e.pointerId);
-  const handle=axis?undefined:Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
+  const handle=axis||(mobileWorkspace()&&e.pointerType==='touch')?undefined:Object.keys(scale.levels).find(k=>k!=='entry'&&Math.abs(scale.y(scale.levels[k])-e.offsetY)<10);
   if(axis&&autoScale){autoScale=false;manualRange=scale.range?{...scale.range}:null;$('autoScale').setAttribute('aria-pressed','false')}
   drag={x:e.offsetX,y:e.offsetY,offset,vertical,handle,scale,axis,zoomY};
 };
 canvas.onpointermove=e=>{
-  cursor={x:e.offsetX,y:e.offsetY};
+  const point={x:e.offsetX,y:e.offsetY};
+  cursor=e.pointerType==='touch'&&mobileWorkspace()?null:point;
   if(moveTool(e))return;
   if(drag){
-    const n=scale.price(cursor.y);
+    const n=scale.price(point.y);
     const p=state.position,o=state.order;
     if(drag.handle){setBracketLevel(drag.handle,n);
     }else if(drag.axis){
-      zoomY=priceZoom(drag.zoomY,(drag.y-cursor.y)/180);
+      zoomY=priceZoom(drag.zoomY,(drag.y-point.y)/180);
     }else{
-      offset=limitOffset(drag.offset+(cursor.x-drag.x)/drag.scale.dx);
-      vertical=drag.vertical+cursor.y-drag.y;
+      offset=limitOffset(drag.offset+(point.x-drag.x)/drag.scale.dx);
+      vertical=drag.vertical+point.y-drag.y;
     }
   }
   queueDraw();
