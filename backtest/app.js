@@ -573,7 +573,7 @@ function draw(){
     mark('',price(cursor.y),'#606773',true);
     ctx.setLineDash([]);
   }
-  renderCrosshairOrder(w,h);
+  renderCrosshairOrder(w,h);visualPublishViewport();
 }
 function crosshairTimeAt(index,known,pastLength,frame,session,date){
  const b=known[index+pastLength];
