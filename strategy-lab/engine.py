@@ -38,7 +38,7 @@ def close_position(pos,price,t,reason,p,slip=0.):
     fill=price-pos['side']*slip; excursion(pos,fill,t)
     gross=pos['side']*(fill-pos['entry'])*pos['qty']*pos['point']; fees=2*p['fee']*pos['qty']; net=gross-fees
     ir=pos['risk']*pos['qty']*pos['point']; ar=pos['mae']*pos['qty']*pos['point']; small=small_risk(pos,p)
-    return dict(pos,exit=fill,exit_time=t,exit_reason=reason,gross=gross,fees=fees,net=net,initial_risk=ir,actual_risk=ar,initial_r=net/ir,actual_r=None if small or ar<=0 else net/ar,small_actual=small,slippage_cost=(pos['entry_slippage']+slip)*pos['qty']*pos['point'],target_changes=len(pos['events']),target_type='dynamic multiple' if len(pos['events'])>1 else 'dynamic' if pos['events'] else 'small initial' if small else 'initial')
+    return dict(pos,exit=fill,exit_time=t,exit_reason=reason,gross=gross,fees=fees,net=net,initial_risk=ir,actual_risk=ar,initial_risk_points=pos['risk'],initial_risk_ticks=pos['risk']/p['tick'],actual_risk_points=pos['mae'],actual_risk_ticks=pos['mae']/p['tick'],tick_size=p['tick'],tick_value=pos['point']*p['tick'],pullback_start=pos.get('pivot'),pullback_end=pos.get('signal'),initial_r=net/ir,actual_r=None if small or ar<=0 else net/ar,small_actual=small,slippage_cost=(pos['entry_slippage']+slip)*pos['qty']*pos['point'],target_changes=len(pos['events']),target_type='dynamic multiple' if len(pos['events'])>1 else 'dynamic' if pos['events'] else 'small initial' if small else 'initial')
 
 def path_step(state,minute,p,high_first):
     """Process a monotone path in chronological segments, including opening gaps."""
