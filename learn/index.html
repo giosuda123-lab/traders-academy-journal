@@ -151,14 +151,16 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 .lt-admin-editing #lesson-description:empty::before{content:'დააჭირე და დაწერე გაკვეთილის აღწერა...';color:var(--text3)}
 @media(max-width:640px){.lt-admin-fields{grid-template-columns:1fr}.lt-description{padding:12px}}
 
-.lt-course-duration{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 15px;margin:0 0 12px;border:1px solid #695331;border-radius:10px;background:linear-gradient(110deg,#302619,#211d17)}
-.lt-course-duration strong{display:block;color:#edc76d;font-size:19px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
-.lt-course-duration small{display:block;color:var(--text2);font-size:11px;margin-top:3px}
-.lt-duration-clock{color:#d9b575;font-size:30px;flex:none}
+.lt-curriculum-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-bottom:12px}
+.lt-curriculum-head>strong{font-size:14px}
+.lt-curriculum-meta{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px 9px;min-width:0}
+.lt-course-duration{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border:1px solid #584729;border-radius:6px;background:#30271a;color:#e6bf70;max-width:100%;font-variant-numeric:tabular-nums}
+.lt-course-duration strong{font-size:11px;font-weight:600;line-height:1.35}
+.lt-course-duration svg{flex:none}
 .lt-duration-heading{color:#d9b575;white-space:nowrap}
 .lt-lesson-info{flex:1;min-width:0;overflow-wrap:anywhere}
 .lt-lesson .lt-ltime{flex:none;white-space:nowrap;margin:0;font:11px 'IBM Plex Mono',monospace;color:#d9b575;background:#201b14;border:1px solid #4c3d27;border-radius:5px;padding:4px 6px;align-self:center}
-@media(max-width:480px){.lt-course-duration{padding:9px 12px}.lt-course-duration strong{font-size:17px}.lt-lesson{gap:7px}.lt-lesson .lt-ltime{padding:3px 4px;font-size:10px}}
+@media(max-width:480px){.lt-curriculum-meta{justify-content:flex-start}.lt-course-duration{padding:4px 6px}.lt-course-duration strong{font-size:11px}.lt-lesson{gap:7px}.lt-lesson .lt-ltime{padding:3px 4px;font-size:10px}}
 </style>
 <style>
 .lt-top{flex-wrap:wrap}
@@ -176,7 +178,7 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 <div class="lt-meta" id="breadcrumb">LEARNING TERMINAL</div>
 <h1 class="lt-h1" id="lesson-title">ვიდეოგაკვეთილი</h1>
 <div class="lt-sub" id="lesson-subtitle"><span id="lesson-module-name"></span><span id="lesson-index"></span><span id="lesson-duration-heading" class="lt-duration-heading"></span></div>
-<div class="lt-course-duration"><div><span class="lt-study-eyebrow">კურსის სრული ხანგრძლივობა</span><strong id="course-total-duration">იტვირთება...</strong><small id="course-duration-coverage"></small></div><span aria-hidden="true" class="lt-duration-clock">◷</span></div><div class="lt-studybar" aria-label="სასწავლო პროგრესი"><div class="lt-study-info"><span class="lt-study-eyebrow">შენი სასწავლო გზა</span><strong id="learning-summary">პროგრესი იტვირთება...</strong><div class="lt-studytrack"><span id="learning-progress-bar"></span></div></div><div class="lt-study-cta"><button class="lt-btn" type="button" id="continue-lesson" hidden>▶ გაგრძელება</button><button class="lt-btn" type="button" id="complete-lesson" aria-pressed="false">✓ დასრულებულად მონიშვნა</button></div><span class="lt-progress-message" id="progress-save-status" role="status" aria-live="polite"></span></div>
+<div class="lt-studybar" aria-label="სასწავლო პროგრესი"><div class="lt-study-info"><span class="lt-study-eyebrow">შენი სასწავლო გზა</span><strong id="learning-summary">პროგრესი იტვირთება...</strong><div class="lt-studytrack"><span id="learning-progress-bar"></span></div></div><div class="lt-study-cta"><button class="lt-btn" type="button" id="continue-lesson" hidden>▶ გაგრძელება</button><button class="lt-btn" type="button" id="complete-lesson" aria-pressed="false">✓ დასრულებულად მონიშვნა</button></div><span class="lt-progress-message" id="progress-save-status" role="status" aria-live="polite"></span></div>
 <div class="lt-inline-admin-panel" id="lt-admin-panel" hidden><div class="lt-footrow"><strong>✎ გაკვეთილის რედაქტირება</strong><span class="lt-meta">ცვლილებები პირდაპირ ამ გვერდზე</span></div><div class="lt-admin-fields"><label>ხანგრძლივობა (წუთი:წამი)<input id="admin-lesson-duration" class="lt-input" placeholder="00:00" inputmode="numeric"/></label><label>ვიდეოს წყარო<select id="admin-video-provider" class="lt-input"><option value="unchanged">უცვლელი</option><option value="bunny">Bunny Stream</option><option value="youtube">YouTube</option><option value="none">ვიდეოს მოხსნა</option></select></label><label>ვიდეოს ID ან ბმული<input id="admin-video-id" class="lt-input" placeholder="Bunny Video ID ან YouTube URL"/></label></div><p class="lt-meta">სათაური და მოდული ზემოთ, ხოლო აღწერა ვიდეოს ქვემოთ შეცვალე. შენახვის შემდეგ ცვლილება მოსწავლეებსაც გამოუჩნდებათ.</p><div class="lt-footrow"><button class="lt-btn" id="admin-save-lesson" type="button">✓ ცვლილებების შენახვა</button><button class="lt-btn" id="admin-sync-durations" type="button">↻ ყველა ვიდეოს დრო Bunny-დან</button><span id="admin-course-status" role="status" class="lt-progress-message"></span></div></div>
 <div class="lt-player">
 <div class="lt-screen" id="lt-video-screen"><div class="lt-screen-icon">▶</div><strong>დაცული ვიდეოპლეერი</strong><small>ლექციის არჩევის შემდეგ ჩაიტვირთება ვიდეო, თუ მასზე წვდომა გაქვს.</small></div>
@@ -190,7 +192,7 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 <aside class="lt-sidebar"><div class="lt-sidebox"><div class="lt-tabs" role="tablist" aria-label="გაკვეთილები და ჩანაწერები">
 <button class="lt-tab" id="tab-lessons" role="tab" aria-selected="true" aria-controls="panel-lessons">☷ &nbsp; გაკვეთილები</button>
 <button class="lt-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="panel-notes">✎ &nbsp; ჩანაწერები</button></div>
-<section class="lt-pane" id="panel-lessons" role="tabpanel" aria-labelledby="tab-lessons"><div class="lt-footrow" style="margin-bottom:12px"><strong style="font-size:14px">კურსის მოდულები</strong><span class="lt-meta" id="module-summary">0 მოდული</span></div><label class="lt-label" for="lesson-filter">გაკვეთილის ძებნა</label><input id="lesson-filter" type="search" class="lt-input lt-lesson-search" placeholder="მოძებნე თემა ან სათაური..." autocomplete="off"/><div id="lesson-list"></div></section>
+<section class="lt-pane" id="panel-lessons" role="tabpanel" aria-labelledby="tab-lessons"><div class="lt-curriculum-head"><strong>კურსის მოდულები</strong><div class="lt-curriculum-meta"><span class="lt-meta" id="module-summary">0 მოდული</span><span class="lt-course-duration" id="course-duration-chip" aria-label="კურსის ხანგრძლივობა"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><strong id="course-total-duration">იტვირთება...</strong></span></div></div><label class="lt-label" for="lesson-filter">გაკვეთილის ძებნა</label><input id="lesson-filter" type="search" class="lt-input lt-lesson-search" placeholder="მოძებნე თემა ან სათაური..." autocomplete="off"/><div id="lesson-list"></div></section>
 <section class="lt-pane" id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
 <div class="lt-notebook-head">
   <div><strong>ჩემი ჩანაწერი ამ გაკვეთილზე</strong><small>ერთი ნოუთი · ავტომატური შენახვა</small></div>
@@ -223,7 +225,7 @@ function durationAdmin(value){const n=durationSeconds(value);return Math.floor(n
 function durationTotal(items){let seconds=0,known=0;for(const item of items){const n=durationSeconds(item.durationSeconds);if(n){seconds+=n;known++}}return {seconds,known,missing:items.length-known}}
 function durationWords(n){const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return [h?h+' სთ':'',m?m+' წთ':'',s?s+' წმ':''].filter(Boolean).join(' ')||'0 წმ'}
 function durationGroup(items){const t=durationTotal(items);return t.known?(t.missing?'≥ ':'')+durationWords(t.seconds):'დრო უცნობია'}
-function refreshDurationSummary(){const t=durationTotal(lessons);el('course-total-duration').textContent=durationGroup(lessons);el('course-duration-coverage').textContent=t.missing?'ხანგრძლივობა მითითებულია '+t.known+' / '+lessons.length+' ლექციაზე':lessons.length?lessons.length+' ლექცია · სრული ვიდეომასალა':'ლექციები ჯერ არ არის';}
+function refreshDurationSummary(){const t=durationTotal(lessons),chip=el('course-duration-chip'),value=durationGroup(lessons);el('course-total-duration').textContent=value;const label='კურსის ხანგრძლივობა: '+value+(t.missing?' (ზოგი ლექციის ხანგრძლივობა ჯერ უცნობია)':'');chip.title=label;chip.setAttribute('aria-label',label);}
 
 let lessons=[];
 let expandedModuleId=null;
