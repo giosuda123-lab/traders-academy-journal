@@ -24,6 +24,7 @@ const products=[
 let stage=$('[data-pm-stage]'),selected=0,started=false,stageVisible=false,stageObserver=null;
 function setupStage(){
  if(!stage)return;
+ stage.hidden=false;
  const tabs=$('.pm-tabs',stage),panel=$('.pm-panel',stage);
  const tabButtons=products.map((p,i)=>{const b=make('button','pm-tab',p.label);b.type='button';b.id='pm-tab-'+p.key;b.setAttribute('role','tab');b.setAttribute('aria-controls','pm-product-panel');b.setAttribute('aria-selected',String(i===0));b.tabIndex=i===0?0:-1;on(b,'click',()=>select(i,false));tabs.append(b);return b});
  function select(i,focus){
@@ -36,11 +37,12 @@ function setupStage(){
   function play(){if(reduce.matches||document.hidden||!stageVisible)return;demo.classList.remove('pm-playing');void demo.offsetWidth;demo.classList.add('pm-playing')}
   on($('[data-pm-replay]',demo),'click',play);
   const toggle=$('[data-pm-toggle]',demo);if(toggle)on(toggle,'click',()=>{const hidden=demo.classList.toggle('pm-no-annotations');toggle.setAttribute('aria-pressed',String(!hidden));toggle.textContent=hidden?'მონიშვნების ჩვენება':'მონიშვნების დამალვა'});
+  if(i===4 && !reduce.matches){demo.classList.add('pm-no-annotations');toggle.setAttribute('aria-pressed','false');toggle.textContent='მონიშვნების ჩვენება'}
   if(stageVisible&&!document.hidden)play();
  }
  on(tabs,'keydown',e=>{let i=selected;if(e.key==='ArrowRight')i=(i+1)%products.length;else if(e.key==='ArrowLeft')i=(i+products.length-1)%products.length;else if(e.key==='Home')i=0;else if(e.key==='End')i=products.length-1;else return;e.preventDefault();select(i,true)});
  select(0,false);
- if('IntersectionObserver'in window){stageObserver=new IntersectionObserver(entries=>{stageVisible=entries[0].isIntersecting;if(stageVisible&&!started){started=true;$('.pm-demo',stage)?.classList.add('pm-playing')}else if(!stageVisible){$('.pm-demo',stage)?.classList.remove('pm-playing')}},{threshold:.15});stageObserver.observe(stage)}else{stageVisible=true;started=true}
+ if('IntersectionObserver'in window){stageObserver=new IntersectionObserver(entries=>{stageVisible=entries[0].isIntersecting;if(stageVisible&&!started){started=true;if(!document.hidden&&!reduce.matches)$('.pm-demo',stage)?.classList.add('pm-playing')}else if(!stageVisible){$('.pm-demo',stage)?.classList.remove('pm-playing')}},{threshold:.15});stageObserver.observe(stage)}else{stageVisible=true;started=true}
 }
 let pointerFrame=0,pending=null;
 function pointer(e){if(!fine.matches||reduce.matches)return;const host=e.target.closest?.('.hero-photo,main .card');if(!host)return;pending={host,x:e.clientX,y:e.clientY};if(!pointerFrame)pointerFrame=requestAnimationFrame(()=>{pointerFrame=0;if(!pending)return;const {host,x,y}=pending;pending=null;const b=host.getBoundingClientRect();if(host.classList.contains('hero-photo')){host.style.setProperty('--pm-hx',((x-b.left-b.width/2)*.035).toFixed(1)+'px');host.style.setProperty('--pm-hy',((y-b.top-b.height/2)*.035).toFixed(1)+'px')}else{host.style.setProperty('--pm-x',(x-b.left)+'px');host.style.setProperty('--pm-y',(y-b.top)+'px')}})}
@@ -53,7 +55,7 @@ function setupMotion(){
   const light=make('div','pm-hero-light'),lines=make('div','pm-hero-grid'),graphic=make('div','pm-hero-chart');
   [light,lines,graphic].forEach(e=>e.setAttribute('aria-hidden','true'));
   graphic.innerHTML=chart('hero');hero.append(light,lines,graphic);
-  if(!reduce.matches)$$('.hero-title h1,.hero-sub,.hero-body p,.hero-body>div',hero).forEach((n,i)=>{n.style.setProperty('--pm-order',i);n.classList.add('pm-hero-enter')});
+  if(!reduce.matches&&!document.hidden)$('.hero-title h1,.hero-sub,.hero-body p,.hero-body>div',hero).forEach((n,i)=>{n.style.setProperty('--pm-order',i);n.classList.add('pm-hero-enter')});
  }
  const ticker=$('.ticker-wrap');if(ticker){const pause=make('button','pm-ticker-pause','Ⅱ');pause.type='button';pause.setAttribute('aria-label','მოძრავი ტექსტის შეჩერება');pause.setAttribute('aria-pressed','false');on(pause,'click',()=>{const stop=ticker.classList.toggle('pm-user-paused');pause.textContent=stop?'▶':'Ⅱ';pause.setAttribute('aria-pressed',String(stop));pause.setAttribute('aria-label',stop?'მოძრავი ტექსტის გაგრძელება':'მოძრავი ტექსტის შეჩერება')});ticker.append(pause)}
  if(!('IntersectionObserver'in window))return;
@@ -62,7 +64,7 @@ function setupMotion(){
  if(reduce.matches)return;
  revealObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('pm-reveal-running');revealObserver.unobserve(e.target)}}),{threshold:.08,rootMargin:'0px 0px -15px 0px'});
  $$('main > section').forEach((sec,i)=>{
-  if(sec.contains(hero)||sec.contains(stage))return;
+  if((hero&&sec.contains(hero))||(stage&&sec.contains(stage)))return;
   const candidates=$$('.grid-2 > *, .grid-3 > *, .wrap-narrow > details, .wrap > h2, .wrap > .eyebrow',sec).filter(n=>!n.closest('#testimonials-root')&&!n.closest('#latest-posts'));
   const targets=candidates.length?candidates:[$('.wrap,.wrap-narrow,.wrap-article',sec)||sec];
   targets.forEach((n,j)=>{n.dataset.pmKind=['up','slide','scale','mask'][i%4];n.style.setProperty('--pm-order',Math.min(j,3));if(n.getBoundingClientRect().top>innerHeight)revealObserver.observe(n)});
@@ -79,7 +81,7 @@ function setupReviews(){
   root.classList.add('pm-carousel');root.tabIndex=0;root.setAttribute('aria-label','სტუდენტების ვიდეორევიუები');
   const current=()=>{const left=root.getBoundingClientRect().left;let best=0,dist=Infinity;cards.forEach((c,i)=>{const d=Math.abs(c.getBoundingClientRect().left-left);if(d<dist){best=i;dist=d}});return best};
   function update(){raf=0;const max=root.scrollWidth-root.clientWidth;prev.disabled=root.scrollLeft<=2;next.disabled=root.scrollLeft>=max-2;counter.textContent=(current()+1)+' / '+cards.length;controls.hidden=max<=2;controls.style.display=max<=2?'none':''}
-  function move(delta){const card=cards[Math.max(0,Math.min(cards.length-1,current()+delta))];root.scrollTo({left:root.scrollLeft+card.getBoundingClientRect().left-root.getBoundingClientRect().left,behavior:reduce.matches?'auto':'smooth'})}
+  function move(delta){window.TATestimonials?.close(false);const card=cards[Math.max(0,Math.min(cards.length-1,current()+delta))];root.scrollTo({left:root.scrollLeft+card.getBoundingClientRect().left-root.getBoundingClientRect().left,behavior:reduce.matches?'auto':'smooth'})}
   on(prev,'click',()=>move(-1));on(next,'click',()=>move(1));on(root,'scroll',()=>{if(!raf)raf=requestAnimationFrame(update)},{passive:true});on(window,'resize',update,{passive:true});update();
  }
  const observer=new MutationObserver(init);observer.observe(root,{childList:true});init();
