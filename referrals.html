@@ -21,8 +21,9 @@
 <meta name="twitter:description" content="ბროკერები, პლატფორმები და ტულები, რასაც პირადად ვიყენებ ვაჭრობაში." id="tw-desc"/>
 <meta name="twitter:image" content="https://tradersacademy.ge/assets/og-image.jpg" id="tw-image"/>
 <link rel="stylesheet" href="/assets/site.css?v=1789653388"/>
+<link rel="stylesheet" href="/assets/premium-motion.css?v=1"/>
 </head>
-<body>
+<body class="ta-premium">
 <a href="#main-content" class="skip-link">კონტენტზე გადასვლა</a>
 <header id="ta-nav" class="nav"></header>
 <main id="main-content">
@@ -70,11 +71,10 @@
 <script>
   TA.mountNav('/referrals.html');
   TA.mountFooter();
-  TA.initScrollReveal();
-  TA.mountAmbient();
   // TODO: შეცვალეთ რეალური რეფერალური ბმულებით
   const REF_LINKS = { xm: 'https://affs.click/vQ2wc', tradingview: 'https://tradingview.com/?aff_id=YOUR_ID' };
   document.querySelectorAll('[data-ref-link]').forEach(a => { a.href = REF_LINKS[a.dataset.refLink] || '#'; });
 </script>
+<script src="/assets/premium-motion.js?v=1" defer></script>
 </body>
 </html>

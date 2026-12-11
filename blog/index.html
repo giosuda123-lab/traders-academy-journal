@@ -21,8 +21,9 @@
 <meta name="twitter:description" content="ყოველდღიური ბაზრის ანალიზი, Price Action Tips და თრეიდერის ფსიქოლოგია - Traders Academy-ის ბლოგი." id="tw-desc"/>
 <meta name="twitter:image" content="https://tradersacademy.ge/assets/og-image.jpg" id="tw-image"/>
 <link rel="stylesheet" href="/assets/site.css?v=1789653388"/>
+<link rel="stylesheet" href="/assets/premium-motion.css?v=1"/>
 </head>
-<body>
+<body class="ta-premium">
 <a href="#main-content" class="skip-link">კონტენტზე გადასვლა</a>
 <header id="ta-nav" class="nav"></header>
 <main id="main-content">
@@ -51,7 +52,6 @@
 <script>
   TA.mountNav('/blog/');
   TA.mountFooter();
-  TA.mountAmbient();
 
   const CATS = [['', 'ყველა'], ['market_analysis', 'ბაზრის ანალიზი'], ['price_action_tips', 'Price Action Tips'], ['psychology', 'ფსიქოლოგია'], ['trade_review', 'თრეიდის გარჩევა']];
   let activeCat = new URLSearchParams(location.search).get('category') || '';
@@ -111,7 +111,6 @@
       allPosts = data || [];
       renderFilters();
       renderPosts();
-      TA.initScrollRevealRepeat();
     } catch(e){
       containerEl.innerHTML = `<div class="status-msg status-error">სტატიების ჩატვირთვა ვერ მოხერხდა${e && e.message ? ': ' + TA.escapeHtml(e.message) : '.'} <button type="button" id="retry-load" style="background:none; border:none; color:var(--accent); text-decoration:underline; cursor:pointer; padding:0; font:inherit;">სცადეთ თავიდან</button></div>`;
       const retryBtn = document.getElementById('retry-load');
@@ -119,5 +118,6 @@
     }
   })();
 </script>
+<script src="/assets/premium-motion.js?v=1" defer></script>
 </body>
 </html>

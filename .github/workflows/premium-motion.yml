@@ -1,0 +1,23 @@
+name: Premium motion smoke test
+on:
+  pull_request:
+    paths:
+      - 'assets/premium-motion.*'
+      - 'index.html'
+      - 'tests/premium-motion.cjs'
+      - '.github/workflows/premium-motion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/premium-motion.cjs
