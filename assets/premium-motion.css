@@ -107,14 +107,14 @@
 .pm-reviews-tools {display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:-4px 0 12px}
 .pm-reviews-tools button {min-width:44px;min-height:44px;padding:6px;border-radius:50%}
 .pm-reviews-count {font-size:12px;color:var(--text2);min-width:65px;text-align:center}
-.ta-premium #testimonials-root.pm-carousel {display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 40px)/3);overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;padding:3px 2px 14px;scrollbar-width:thin;scrollbar-color:var(--accent-soft) transparent;align-items:start}
+.ta-premium #testimonials-root.pm-carousel {display:grid;grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:calc((100% - 40px)/3);overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;padding:3px 2px 14px;scrollbar-width:thin;scrollbar-color:var(--accent-soft) transparent;align-items:start}
 .ta-premium #testimonials-root.pm-carousel>.card {scroll-snap-align:start;min-width:0;overflow-wrap:anywhere}
 .ta-premium #testimonials-root [data-testimonial-media]>button:not([hidden]) {box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.1)}
 .ta-premium #testimonials-root [data-testimonial-media]>button>span {border:1px solid rgba(var(--accent-rgb),.45);box-shadow:0 6px 20px #0006;transition:scale var(--pm-hover) var(--pm-ease)}
 .ta-premium #testimonials-root [data-testimonial-media]>button:hover>span {scale:1.08}
 .ta-premium #testimonials-root :is(video,iframe) {animation:pm-menu 220ms var(--pm-ease)}
-.ta-premium #latest-posts a {transition:background var(--pm-hover),padding var(--pm-hover);border-radius:6px}
-.ta-premium #latest-posts a:hover {background:rgba(var(--accent-rgb),.035);padding-inline:10px!important}
+.ta-premium #latest-posts a {transition:background var(--pm-hover);border-radius:6px}
+.ta-premium #latest-posts a:hover {background:rgba(var(--accent-rgb),.035)}
 .ta-premium main details>summary {transition:color var(--pm-fast);min-height:44px}
 .ta-premium main details[open]>summary {color:var(--accent)}
 .ta-premium main details[open]>p {animation:pm-menu 220ms var(--pm-ease)}
@@ -139,3 +139,15 @@
  .ta-premium .pm-hero-enter,.ta-premium .pm-reveal-running {opacity:1;transform:none;filter:none;clip-path:none}
  .ta-premium .pm-ticker-pause {display:none}
 }
+
+/* Stable layouts and background lifecycle. */
+.ta-premium .pm-reveal-running:focus-within {animation:none!important}
+.ta-premium.pm-paused .pm-hero-enter,.ta-premium.pm-paused .pm-reveal-running,.ta-premium.pm-paused .pm-candle {animation-play-state:paused}
+.ta-premium .hero-photo:not(.pm-in-view) .pm-hero-chart .pm-candle {animation-play-state:paused}
+.ta-premium .pm-demo-action:hover {border-color:var(--accent-soft);background:rgba(var(--accent-rgb),.06)}
+.ta-premium .pm-course-row button {width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;background:transparent;color:var(--text2);border:0;font:inherit;text-align:left;cursor:pointer}
+.ta-premium .pm-course-lessons {padding:5px 0 8px;color:var(--text2);font-size:11px}
+.ta-premium .pm-course-lessons[hidden] {display:none}
+.ta-premium .pm-carousel>.card:focus-within {transform:none}
+@media (hover:none),(pointer:coarse){.ta-premium main .card:hover,.ta-premium .btn:hover {transform:none;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){html:has(body.ta-premium){scroll-behavior:auto!important}}
