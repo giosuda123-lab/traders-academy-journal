@@ -70,13 +70,13 @@ worker.onerror=()=>historyFail('ისტორიის დამუშავ�
 worker.onmessage=({data})=>{
   if(data.researchStats){renderResearchStats(data);return;}
   if(data.screener){if(data.id===filterRequest)receiveDayFilter(data);return;}
-  if(data.futureHistory){if(data.version!==version||!visualHistoryActive())return;visualFuture=visualFuture.concat(data.futureHistory);visualAfter=data.after;visualLoadingFuture=false;draw();return;}
+  if(data.futureHistory){if(data.version!==version||!visualHistoryActive())return;visualFuture=visualFuture.concat(data.futureHistory);visualAfter=data.after;visualLoadingFuture=false;visualHistoryRefocus();draw();return;}
   if(data.history){
     if(data.version!==version)return;
     past=data.history.concat(past);
     before=data.before;
     loading=false;
-    draw();
+    visualHistoryRefocus();draw();
     return;
   }
   if(data.error){if(data.attempt!=null)historyWorkerError(data);else say(data.error);return}
@@ -175,7 +175,7 @@ function openSession(){
 $('date').onchange=()=>{blindDay=false;$('date').disabled=false;$('date').classList.remove('blind');requestDay()};
 $('manualDate').onchange=applyManualDate;
 $('manualDate').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();applyManualDate()}else if(e.key==='Escape'){e.stopPropagation();syncDateEntry()}};
-$('session').onchange=()=>{if(visual)$('session').value='RTH';openSession()};$('frame').onchange=()=>{if(visual)visual.focusPending=true;openSession()};
+$('session').onchange=()=>{if(visual)$('session').value='RTH';openSession()};$('frame').onchange=()=>{if(visual){visualRememberViewport();visual.focusPending=visual.mode==='inspect'&&!visual.pendingViewport;}openSession()};
 let stepTimer=null;
 function pause(){
   if(stepTimer!==null){clearTimeout(stepTimer);stepTimer=null;}
@@ -450,7 +450,7 @@ function draw(){
   const p=state.position,o=state.order;
   let low=Infinity,high=-Infinity;
   for(const b of visible){low=Math.min(low,b.l);high=Math.max(high,b.h)}
-  for(const n of Object.values(levels)){low=Math.min(low,n);high=Math.max(high,n)}
+  for(const n of [...Object.values(levels),...visualPriceLevelsForRange(visible)]){low=Math.min(low,n);high=Math.max(high,n)}
   if(!autoScale){manualRange??={low,high};({low,high}=manualRange)}
   const pad=Math.max(2,(high-low)*.12);
   const unit=(h-54)/(high-low+2*pad)*zoomY;
@@ -497,7 +497,7 @@ function draw(){
     ctx.fillStyle=referenceChart&&bull?'#ffffff':color;
     ctx.fillRect(x-bw/2,by,bw,bh);
     if(referenceChart&&bull){ctx.strokeStyle=color;ctx.strokeRect(x-bw/2,by,bw,bh)}
-    if($('barNumbers').checked&&dx>=6){
+    if($('barNumbers').checked&&visualLayer('numbers')&&dx>=6){
       const first=$('session').value==='RTH'?570:-360;
       const number=Math.floor((b.t-first)/+$('frame').value)+1;
       if(number>0&&(number%2===0||dx>=28)){ctx.fillStyle=axis;ctx.font='9px system-ui';ctx.textAlign='center';ctx.fillText(String(number),x,y(b.l)+12);ctx.textAlign='start';ctx.font='11px system-ui';}
@@ -557,7 +557,7 @@ function draw(){
   ctx.save();ctx.beginPath();ctx.rect(plotLeft(),0,plotRight(w)-plotLeft(),h-18);ctx.clip();
   markers(ctx,xAt,y,w,h);
   visualDraw(ctx,w,h);
-  renderTools(ctx,xAt,y,w,h);ctx.restore();syncShapeActions();
+  renderTools(ctx,xAt,y,w,h);ctx.restore();visualDrawAxis(ctx,w,h);syncShapeActions();
   if(cursor&&!drag?.handle){
     ctx.setLineDash([4,4]);
     if(cursor.x>=plotLeft()&&cursor.x<plotRight(w)){
