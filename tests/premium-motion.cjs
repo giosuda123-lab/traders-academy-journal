@@ -50,10 +50,15 @@ window.supabase={createClient:()=>({
    await context.close();
   }
   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
-  const page=await ctx.newPage();
+  const page=await ctx.newPage(), motionErrors=[];
+  page.on('pageerror',e=>motionErrors.push(e.message));
   await page.route('**/*',route=>{const u=route.request().url();return u.startsWith(origin+'/')?route.continue():u.includes('@supabase/supabase-js')?route.fulfill({contentType:'application/javascript',body:mock}):route.abort()});
-  await page.goto(origin);await page.locator('.pm-stage').waitFor();await page.locator('.pm-stage').scrollIntoViewIfNeeded();await page.waitForTimeout(300);assert.equal(await page.locator('.pm-demo.pm-playing').count(),1);
+  await page.goto(origin);await page.locator('.pm-stage').waitFor();
+  assert.equal(await page.locator('.hero-photo .pm-hero-enter').count(),4);
+  await page.locator('.pm-ticker-pause').waitFor();
+  await page.locator('.pm-stage').scrollIntoViewIfNeeded();await page.waitForTimeout(300);assert.equal(await page.locator('.pm-demo.pm-playing').count(),1);
   await page.locator('.pm-ticker-pause').click();assert.equal(await page.locator('.pm-ticker-pause').getAttribute('aria-pressed'),'true');
+  assert.equal(motionErrors.length,0,motionErrors.join('; '));
   await ctx.close();
   console.log('PASS motion opt-in and pause controls');
  }finally{if(browser)await browser.close();server.kill()}
