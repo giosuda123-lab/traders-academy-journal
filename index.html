@@ -227,6 +227,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/assets/site.js?v=1789653388"></script>
+<script src="/assets/testimonials.js?v=1"></script>
 <script>
   TA.mountNav('/');
   TA.mountFooter();
@@ -277,9 +278,13 @@
     const el = document.getElementById('testimonials-root');
     el.setAttribute('aria-live', 'polite');
     try {
-      const { data, error } = await TA.withTimeout(
-        TA.sb.from('testimonials').select('student_name,quote,video_url').eq('published', true).order('sort_order', { ascending: true })
+      let { data, error } = await TA.withTimeout(
+        TA.sb.from('testimonials').select('student_name,quote,video_url,thumbnail_url,bunny_embed_url').eq('published', true).order('sort_order', { ascending: true })
       );
+      // The old schema remains supported until the additive migration is applied.
+      if (error && ['42703','PGRST204'].includes(error.code)) {
+        ({ data, error } = await TA.withTimeout(TA.sb.from('testimonials').select('student_name,quote,video_url').eq('published',true).order('sort_order',{ascending:true})));
+      }
       if (error) throw error;
       if (!data || !data.length){
         el.innerHTML = '<div style="grid-column:1/-1; color:var(--text3); font-size:14px;">ვიდეო-რევიუები მალე დაემატება.</div>';
@@ -287,11 +292,12 @@
       }
       el.innerHTML = data.map(t => `
         <div class="card" style="padding:14px;">
-          <video src="${t.video_url}" controls preload="metadata" style="width:100%; border-radius:8px; background:#000; aspect-ratio:16/9;"></video>
+          <div data-testimonial-media></div>
           <div class="serif" style="font-size:15px; font-weight:600; margin-top:12px;">${TA.escapeHtml(t.student_name)}</div>
           ${t.quote ? `<p style="font-size:13.5px; color:var(--text2); margin:6px 0 0;">${TA.escapeHtml(t.quote)}</p>` : ''}
         </div>
       `).join('');
+      el.querySelectorAll('[data-testimonial-media]').forEach((host,i)=>TATestimonials.render(host,data[i]));
     } catch(e){
       el.innerHTML = `<div style="grid-column:1/-1;" class="status-msg status-error">ვიდეო-რევიუების ჩატვირთვა ვერ მოხერხდა.</div>`;
     }
