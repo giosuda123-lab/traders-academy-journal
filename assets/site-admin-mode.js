@@ -13,7 +13,7 @@ const isJournal=location.pathname.startsWith('/journal/');
 const isAdminPage=location.pathname.startsWith('/admin/');
 const excluded=/\/(account|login)(\/|\.html|$)/;
 const state={edits:new Map(),elements:new Map(),saveQueue:Promise.resolve()};
-const getDb=()=>db||(db=(window.TA?.sb||window.supabase.createClient(DB_URL,DB_KEY)));
+const getDb=()=>db||(db=(window.TA?.sb||window.TAInlineDb||window.supabase.createClient(DB_URL,DB_KEY)));
 const pathKey=()=>location.pathname.replace(/\/$/,'/index.html');
 const msg=text=>{const el=document.getElementById('ta-inline-admin-status');if(el)el.textContent=text};
 function emit(){window.dispatchEvent(new CustomEvent('ta-admin-mode-change',{detail:{enabled,verified}}))}
