@@ -55,7 +55,7 @@ async function visualInit(user){
  if(!visual.initialDate)throw Error('No sessions in this backtest');
  for(const id of ['researchMode','session','filterDays','randomDay'])$(id).disabled=true;
  document.documentElement.dataset.visual=mode;if(visual.sub)document.documentElement.dataset.visualSub='yes';
- $('visualBar').hidden=visual.sub;$('visualSide').hidden=true;$('visualTimeline').hidden=true;$('visualSummaryBar').hidden=visual.sub||mode!=='inspect';
+ $('visualLegacyNotice').hidden=run.params.ii!=='directional';$('visualBar').hidden=visual.sub;$('visualSide').hidden=true;$('visualTimeline').hidden=true;$('visualSummaryBar').hidden=visual.sub||mode!=='inspect';
  $('visualLabLink').href='/strategy-lab/?visualRun='+encodeURIComponent(id);
  $('visualConfigLabel').textContent='EMA '+run.params.ema+' · Signal '+run.params.frame+'m · '+(run.params.dynamic_enabled===false?'Fixed':run.params.target_timing||'path');
  $('visualModeLabel').textContent=mode==='inspect'?'Visual Backtest':mode==='auto'?'Automatic Strategy Replay':'Manual Comparison Replay';
