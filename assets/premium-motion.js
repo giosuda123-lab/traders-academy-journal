@@ -56,7 +56,7 @@ function setupMotion(){
   const light=make('div','pm-hero-light'),lines=make('div','pm-hero-grid'),graphic=make('div','pm-hero-chart');
   [light,lines,graphic].forEach(e=>e.setAttribute('aria-hidden','true'));
   graphic.innerHTML=chart('hero');hero.append(light,lines,graphic);
-  if(!reduce.matches&&!document.hidden)$('.hero-title h1,.hero-sub,.hero-body p,.hero-body>div',hero).forEach((n,i)=>{n.style.setProperty('--pm-order',i);n.classList.add('pm-hero-enter')});
+  if(!reduce.matches&&!document.hidden)$$('.hero-title h1,.hero-sub,.hero-body p,.hero-body>div',hero).forEach((n,i)=>{n.style.setProperty('--pm-order',i);n.classList.add('pm-hero-enter')});
  }
  const ticker=$('.ticker-wrap');if(ticker){const pause=make('button','pm-ticker-pause','Ⅱ');pause.type='button';pause.setAttribute('aria-label','მოძრავი ტექსტის შეჩერება');pause.setAttribute('aria-pressed','false');on(pause,'click',()=>{const stop=ticker.classList.toggle('pm-user-paused');pause.textContent=stop?'▶':'Ⅱ';pause.setAttribute('aria-pressed',String(stop));pause.setAttribute('aria-label',stop?'მოძრავი ტექსტის გაგრძელება':'მოძრავი ტექსტის შეჩერება')});ticker.append(pause)}
  if(!('IntersectionObserver'in window))return;
