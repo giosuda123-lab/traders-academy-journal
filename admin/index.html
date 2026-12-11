@@ -48,7 +48,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js"></script>
-<script src="/assets/site.js?v=1789653388"></script>
+<script src="/assets/site.js?v=testimonials-egress-1"></script>
+<script src="/assets/testimonials.js?v=1"></script>
 <script>
   TA.mountNav('');
   TA.mountFooter();
@@ -595,7 +596,7 @@
         ${testimonials.length === 0 ? '<div style="color:var(--text3); font-size:14px;">ჯერ არცერთი რევიუ არ არის.</div>' : testimonials.map(t => `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; padding:16px 0; border-bottom:0.5px solid var(--border);">
             <div style="display:flex; align-items:center; gap:14px;">
-              <video src="${t.video_url}" style="width:80px; height:60px; object-fit:cover; border-radius:6px; background:var(--panel2);" muted preload="metadata"></video>
+              <div data-tmedia></div>
               <div>
                 <div style="font-size:15px; font-weight:600;">${TA.escapeHtml(t.student_name)} ${!t.published ? '<span class="badge" style="margin-left:8px;">დამალული</span>' : ''}</div>
                 <div class="mono" style="font-size:11.5px; color:var(--text3); margin-top:4px;">რიგითობა: ${t.sort_order}</div>
@@ -609,19 +610,14 @@
         `).join('')}
       </div>
     `;
+    tc.querySelectorAll('[data-tmedia]').forEach((host,i)=>TATestimonials.render(host,testimonials[i],{compact:true}));
     document.getElementById('new-testimonial-btn').onclick = () => { editingTestimonial = { student_name:'', quote:'', video_url:null, published:true, sort_order: testimonials.length }; renderTestimonialEditor(); };
     tc.querySelectorAll('[data-tedit]').forEach(b => { b.onclick = () => { editingTestimonial = { ...testimonials.find(t=>t.id===b.dataset.tedit) }; renderTestimonialEditor(); }; });
     tc.querySelectorAll('[data-tdel]').forEach(b => {
       b.onclick = async () => {
-        if (!confirm('წავშალო ეს ვიდეო-რევიუ? ვიდეო-ფაილიც წაიშლება.')) return;
-        const t = testimonials.find(x => x.id === b.dataset.tdel);
-        await TA.sb.from('testimonials').delete().eq('id', b.dataset.tdel);
-        if (t && t.video_url){
-          try {
-            const path = t.video_url.split('/testimonials/')[1];
-            if (path) await TA.sb.storage.from('testimonials').remove([path]);
-          } catch(e){ /* ფაილის წაშლა ჩავარდა - ცხრილიდან მაინც წაშლილია */ }
-        }
+        if (!confirm('წავშალო რევიუს ჩანაწერი? ვიდეო-ფაილი საცავში დარჩება.')) return;
+        const {error} = await TA.sb.from('testimonials').delete().eq('id', b.dataset.tdel);
+        if(error){ alert('წაშლა ვერ მოხერხდა: '+error.message); return; }
         await loadTestimonials(); renderTestimonialsList();
       };
     });
@@ -639,15 +635,17 @@
         <div>
           <label class="field-label">ვიდეო ფაილი</label>
           <div id="tf-video-area">
-            ${t.video_url ? `<video src="${t.video_url}" controls style="width:100%; max-width:320px; border-radius:10px; background:#000;"></video>` : `<span style="font-size:12px; color:var(--text3);">ჯერ არ არის ატვირთული</span>`}
+            <div id="tf-preview"></div>
           </div>
           <label class="btn btn-sm" style="cursor:pointer; margin-top:10px; display:inline-block;">
             ${t.video_url ? 'ვიდეოს შეცვლა' : 'ვიდეოს ატვირთვა'}
             <input type="file" accept="video/*" id="tf-video-input" style="display:none;"/>
           </label>
           <span id="tf-video-status" style="font-size:12px; color:var(--text3); margin-left:10px;"></span>
-          <p style="font-size:11.5px; color:var(--text3); margin-top:8px;">რეკომენდებულია მოკლე, შეკუმშული ვიდეო (მაქს. ~80MB) - გვერდის ჩატვირთვის სისწრაფისთვის.</p>
+          <p style="font-size:11.5px; color:var(--text3); margin-top:8px;">რეკომენდებულია მოკლე, შეკუმშული ვიდეო (გაითვალისწინეთ Storage-ის ატვირთვის ლიმიტი).</p>
         </div>
+        <div><label class="field-label" for="tf-thumb-input">ვიდეოს გარეკანი (WebP, მაქს. 100 KB)</label><input class="input" type="file" accept="image/*" id="tf-thumb-input"/><p id="tf-thumb-status" style="font-size:12px;color:var(--text3);"></p></div>
+        <div><label class="field-label" for="tf-bunny">Bunny Stream Embed URL (საჯარო რევიუ)</label><input class="input" type="url" id="tf-bunny" placeholder="https://iframe.mediadelivery.net/embed/…" value="${TA.escapeHtml(t.bunny_embed_url||'')}"/><p style="font-size:11.5px;color:var(--text3);">შეიყვანეთ ცალკე საჯარო Testimonials ბიბლიოთეკის ბმული. ძველი Storage ფაილი შენარჩუნდება. ცარიელი ველი — Storage ვიდეო.</p></div>
         <div><label class="field-label">რიგითობა (რაც უფრო პატარა რიცხვი, მით უფრო ადრე ჩანს)</label><input class="input" type="number" id="tf-sort" value="${t.sort_order||0}"/></div>
         <div><label style="display:flex; align-items:center; gap:8px; font-size:14px;"><input type="checkbox" id="tf-published" ${t.published?'checked':''}/> გამოქვეყნებულია</label></div>
         <div id="teditor-msg"></div>
@@ -656,7 +654,24 @@
         </div>
       </div>
     `;
-    document.getElementById('tback-btn').onclick = () => { editingTestimonial = null; renderList(); };
+    const preview = document.getElementById('tf-preview');
+    const bunnyField = document.getElementById('tf-bunny');
+    const saveButton = document.getElementById('tsave-btn');
+    let uploads = 0;
+    const refreshPreview = () => TATestimonials.render(preview,{...t,bunny_embed_url:TATestimonials.bunnyUrl(bunnyField.value)||null},{editor:true});
+    const beginUpload = () => { uploads++; saveButton.disabled = true; };
+    const endUpload = () => { uploads--; saveButton.disabled = uploads > 0; };
+    refreshPreview();
+    bunnyField.addEventListener('change',refreshPreview);
+    document.getElementById('tf-thumb-input').addEventListener('change',async e=>{
+      const file=e.target.files[0]; if(!file)return;
+      const status=document.getElementById('tf-thumb-status');
+      status.textContent='იტვირთება…'; beginUpload();
+      try { t.thumbnail_url=await TATestimonials.uploadThumbnail(file); if(editingTestimonial===t){status.textContent='WebP ატვირთულია ✓';refreshPreview();} }
+      catch(err){status.textContent='ატვირთვა ვერ მოხერხდა: '+err.message;}
+      finally{endUpload();}
+    });
+    document.getElementById('tback-btn').onclick = () => { if(uploads)return; TATestimonials.close(false); editingTestimonial = null; renderList(); };
 
     document.getElementById('tf-video-input').addEventListener('change', async (e) => {
       const file = e.target.files[0];
@@ -670,34 +685,43 @@
       }
       statusEl.textContent = 'იტვირთება…';
       statusEl.style.color = 'var(--text3)';
+      beginUpload();
       try {
         const url = await TA.uploadVideoFile(file);
         t.video_url = url;
-        renderTestimonialEditor();
+        if(editingTestimonial===t){bunnyField.value=''; statusEl.textContent='ატვირთულია ✓'; refreshPreview();}
       } catch (err) {
         statusEl.textContent = 'ატვირთვა ვერ მოხერხდა: ' + (err && err.message ? err.message : 'უცნობი შეცდომა');
         statusEl.style.color = 'var(--red)';
-      }
+      } finally { endUpload(); }
     });
 
     document.getElementById('tsave-btn').onclick = async () => {
+      if(uploads)return;
+      const msg = document.getElementById('teditor-msg');
+      const rawBunny=bunnyField.value.trim();
+      const bunny=TATestimonials.bunnyUrl(rawBunny);
+      if(rawBunny && !bunny){msg.innerHTML='<div class="status-msg status-error">Bunny Embed URL არასწორია.</div>';return;}
       const payload = {
         student_name: document.getElementById('tf-name').value.trim(),
         quote: document.getElementById('tf-quote').value.trim() || null,
-        video_url: t.video_url,
+        video_url: t.video_url || bunny,
         sort_order: Number(document.getElementById('tf-sort').value) || 0,
         published: document.getElementById('tf-published').checked
       };
-      const msg = document.getElementById('teditor-msg');
+      if (t.thumbnail_url) payload.thumbnail_url=t.thumbnail_url;
+      if (rawBunny || Object.prototype.hasOwnProperty.call(t,'bunny_embed_url')) payload.bunny_embed_url=bunny;
       if (!payload.student_name){ msg.innerHTML = '<div class="status-msg status-error">მოსწავლის სახელი სავალდებულოა.</div>'; return; }
       if (!payload.video_url){ msg.innerHTML = '<div class="status-msg status-error">ვიდეოს ატვირთვა სავალდებულოა.</div>'; return; }
       let error;
+      saveButton.disabled=true;
       if (t.id){
         ({ error } = await TA.sb.from('testimonials').update(payload).eq('id', t.id));
       } else {
         ({ error } = await TA.sb.from('testimonials').insert(payload));
       }
-      if (error){ msg.innerHTML = `<div class="status-msg status-error">${TA.escapeHtml(error.message)}</div>`; return; }
+      if (error){ saveButton.disabled=false; msg.innerHTML = `<div class="status-msg status-error">${TA.escapeHtml(error.message)}</div>`; return; }
+      TATestimonials.close(false);
       msg.innerHTML = '<div class="status-msg status-ok">შენახულია.</div>';
       await loadTestimonials();
       setTimeout(() => { editingTestimonial = null; renderList(); }, 600);

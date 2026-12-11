@@ -233,19 +233,49 @@ window.TA = (function(){
     `;
   }
 
-  async function getUser(){
-    const { data: { session } } = await sb.auth.getSession();
-    return session && session.user ? session.user : null;
+  // Coalesce simultaneous requests only; never persist authorization decisions.
+  let sessionInFlight = null;
+  let verifiedUserInFlight = null;
+  const adminInFlight = new Map();
+  function getUser(){
+    if (!sessionInFlight) {
+      const request = (async()=>{
+        const { data: { session } } = await sb.auth.getSession();
+        return session && session.user ? session.user : null;
+      })().finally(()=>{if(sessionInFlight===request)sessionInFlight=null;});
+      sessionInFlight=request;
+    }
+    return sessionInFlight;
+  }
+
+  function getVerifiedUser(){
+    if(!verifiedUserInFlight){
+      const request=sb.auth.getUser().finally(()=>{if(verifiedUserInFlight===request)verifiedUserInFlight=null;});
+      verifiedUserInFlight=request;
+    }
+    return verifiedUserInFlight;
   }
 
   async function isAdmin(userId){
     if (!userId) return false;
-    try {
-      const { data, error } = await sb.from('profiles').select('is_admin').eq('id', userId).single();
-      if (error) return false;
-      return !!(data && data.is_admin);
-    } catch(e){ return false; }
+    if(adminInFlight.has(userId))return adminInFlight.get(userId);
+    const request = (async()=>{
+      try {
+        const { data, error } = await sb.from('profiles').select('is_admin').eq('id', userId).single();
+        if (error) return false;
+        return !!(data && data.is_admin);
+      } catch(e){ return false; }
+    })().finally(()=>{if(adminInFlight.get(userId)===request)adminInFlight.delete(userId);});
+    adminInFlight.set(userId,request);
+    return request;
   }
+  // Discard pending permission reads on a sign-out or account switch.
+  let permissionUserId = null;
+  sb.auth.onAuthStateChange((event,session)=>{
+    const id=session?.user?.id||null;
+    if(event==='SIGNED_OUT'||permissionUserId!==id){adminInFlight.clear();sessionInFlight=null;verifiedUserInFlight=null;}
+    permissionUserId=id;
+  });
 
   async function ensureProfile(user){
     if (!user) return;
@@ -448,7 +478,7 @@ window.TA = (function(){
     return data.publicUrl;
   }
 
-  return { sb, escapeHtml, fmtDate, withTimeout, CATEGORY_LABELS, mountNav, mountFooter, getUser, isAdmin, ensureProfile, renderAuthWidget, initScrollReveal, initScrollRevealRepeat, mountAmbient, initCountUp, uploadVideoFile, trackEvent, initNavScrollEffects, mountScrollProgress };
+  return { sb, escapeHtml, fmtDate, withTimeout, CATEGORY_LABELS, mountNav, mountFooter, getUser, getVerifiedUser, isAdmin, ensureProfile, renderAuthWidget, initScrollReveal, initScrollRevealRepeat, mountAmbient, initCountUp, uploadVideoFile, trackEvent, initNavScrollEffects, mountScrollProgress };
 })();
 
 
@@ -457,7 +487,7 @@ window.TA = (function(){
 (function mountAdminModeScript(){
   if(document.querySelector('script[data-ta-inline-admin-script]'))return;
   const script=document.createElement('script');
-  script.src='/assets/site-admin-mode.js?v=1';
+  script.src='/assets/site-admin-mode.js?v=2';
   script.defer=true;
   script.dataset.taInlineAdminScript='true';
   document.head.appendChild(script);

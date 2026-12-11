@@ -7,12 +7,13 @@ if(window.TAInlineAdmin)return;
 const DB_URL='https://wodwjidgyztutjmopjga.supabase.co';
 const DB_KEY='sb_publishable_rcMEGjuzhrugF4UiMmfr8g_5ciBAbu-';
 let db=null,enabled=false,verified=false,working=false;
+let publicTextsPromise=null,publicTextsLoaded=false,authCheck=null,checkedToken=null,authEpoch=0,verifiedUserId=null,checkedAt=0;
 const isCourse=location.pathname.startsWith('/learn/');
 const isJournal=location.pathname.startsWith('/journal/');
 const isAdminPage=location.pathname.startsWith('/admin/');
 const excluded=/\/(account|login)(\/|\.html|$)/;
 const state={edits:new Map(),elements:new Map(),saveQueue:Promise.resolve()};
-const getDb=()=>db||(db=(window.TA?.sb||window.supabase.createClient(DB_URL,DB_KEY)));
+const getDb=()=>db||(db=(window.TA?.sb||window.TAInlineDb||window.supabase.createClient(DB_URL,DB_KEY)));
 const pathKey=()=>location.pathname.replace(/\/$/,'/index.html');
 const msg=text=>{const el=document.getElementById('ta-inline-admin-status');if(el)el.textContent=text};
 function emit(){window.dispatchEvent(new CustomEvent('ta-admin-mode-change',{detail:{enabled,verified}}))}
@@ -42,14 +43,17 @@ function labelTargets(){
    }
  });
 }
-async function loadPublicTexts(){
- if(isCourse||isJournal||isAdminPage||excluded.test(location.pathname))return;
- try{
+function loadPublicTexts(){
+ if(isCourse||isJournal||isAdminPage||excluded.test(location.pathname))return Promise.resolve();
+ if(publicTextsPromise)return publicTextsPromise;
+ publicTextsPromise=(async()=>{try{
    const {data,error}=await getDb().from('site_inline_content').select('element_key,content').eq('page_path',pathKey());
    if(error){console.warn('Inline content unavailable:',error.message);return}
    state.edits=new Map((data||[]).map(x=>[x.element_key,x.content]));
+   publicTextsLoaded=true;
    labelTargets();
- }catch(e){console.warn('Inline content read failed',e)}
+ }catch(e){console.warn('Inline content read failed',e)}})().finally(()=>{publicTextsPromise=null});
+ return publicTextsPromise;
 }
 async function savePublicTexts(){
  if(!enabled)return;
@@ -144,31 +148,57 @@ function openAdminLogin(){
  email.focus();
 }
 
+function resetAdmin(){
+ authEpoch++; checkedToken=null; authCheck=null; verifiedUserId=null; checkedAt=0;
+ verified=false;enabled=false;
+ try{sessionStorage.removeItem('ta-admin-edit-mode')}catch{}
+ document.getElementById('ta-inline-admin')?.remove();mountAdminEntry();
+ document.documentElement.classList.remove('ta-edit-mode');labelTargets();
+}
 async function init(){
  if(!window.supabase?.createClient)return;
  mountAdminEntry();
- // Public visitors must see admin-published text even without login.
- await loadPublicTexts();
+ // Public overrides remain visible to guests; do not refetch on auth events.
+ if(!publicTextsLoaded)await loadPublicTexts();
  try{
-   const {data,error}=await getDb().auth.getUser();
-   if(error||!data?.user)return;
-   const {data:profile,error:profileError}=await getDb().from('profiles').select('is_admin').eq('id',data.user.id).maybeSingle();
-   if(profileError||!profile?.is_admin)return;
-   verified=true;toolbar();document.getElementById('ta-admin-entry')?.remove();
-   try{if(!enabled&&sessionStorage.getItem('ta-admin-edit-mode')==='1')toggle()}catch{}
+   const {data:sessionData,error:sessionError}=await getDb().auth.getSession();
+   const session=sessionData?.session;
+   // Guests do not need an Auth server call or profile query.
+   if(sessionError||!session?.user){if(verified)resetAdmin();return;}
+   if(verifiedUserId&&verifiedUserId!==session.user.id)resetAdmin();
+   const token=session.access_token;
+   if(authCheck?.token===token)return authCheck.promise;
+   const epoch=authEpoch;
+   const request=(async()=>{
+     const {data,error}=await (window.TA?.getVerifiedUser ? window.TA.getVerifiedUser() : getDb().auth.getUser());
+     if(error||data?.user?.id!==session.user.id)return;
+     let allowed;
+     if(window.TA?.isAdmin)allowed=await window.TA.isAdmin(data.user.id);
+     else {
+       const {data:profile,error:profileError}=await getDb().from('profiles').select('is_admin').eq('id',data.user.id).maybeSingle();
+       if(profileError)return;
+       allowed=!!profile?.is_admin;
+     }
+     if(epoch!==authEpoch||authCheck?.token!==token)return;
+     checkedToken=token;checkedAt=Date.now();
+     if(!allowed){if(verified)resetAdmin();return;}
+     verified=true;verifiedUserId=data.user.id;toolbar();document.getElementById('ta-admin-entry')?.remove();
+     try{if(!enabled&&sessionStorage.getItem('ta-admin-edit-mode')==='1')toggle()}catch{}
+   })().finally(()=>{if(authCheck?.token===token)authCheck=null});
+   authCheck={token,promise:request};
+   await request;
  }catch(e){console.warn('Admin toolbar unavailable:',e)}
 }
 window.TAInlineAdmin={init,loadPublicTexts,active:()=>enabled};
 function start(){
  init();
- // Supports login on the same page, not only a full reload.
- try{getDb().auth.onAuthStateChange((event)=>{
-   if(event==='SIGNED_IN'||event==='SIGNED_OUT')setTimeout(()=>{
-     if(event==='SIGNED_OUT'){
-       verified=false;enabled=false;try{sessionStorage.removeItem('ta-admin-edit-mode')}catch{}document.getElementById('ta-inline-admin')?.remove();mountAdminEntry();
-       document.documentElement.classList.remove('ta-edit-mode');
-       labelTargets();
-     }else init();
+ // SDK may emit SIGNED_IN repeatedly for the same token, e.g. on tab focus.
+ // Never invoke another Auth API from inside the synchronous event callback.
+ try{getDb().auth.onAuthStateChange((event,session)=>{
+   if(event==='SIGNED_OUT'){resetAdmin();return;}
+   if(event==='SIGNED_IN')setTimeout(()=>{
+     if(verifiedUserId&&verifiedUserId!==session?.user?.id)resetAdmin();
+     if(session?.access_token&&(session.access_token!==checkedToken||Date.now()-checkedAt>60000))init();
    },0);
  })}catch{}
 }
