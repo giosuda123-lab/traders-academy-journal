@@ -57,7 +57,7 @@ function syncStudySettings(){
 }
 function saveChartStudies(){
  const integer=(id,min,max,old)=>{const n=$(id).valueAsNumber;return Number.isInteger(n)&&n>=min&&n<=max?n:old};
- studySettings.orBars=integer('studyOr',1,78,studySettings.orBars);studySettings.adrDays=integer('studyAdr',1,60,studySettings.adrDays);
+ studySettings.orBars=integer('studyOr',1,(replayRthEnd()-570)/5,studySettings.orBars);studySettings.adrDays=integer('studyAdr',1,60,studySettings.adrDays);
  studySettings.strong=integer('studyStrong',0,100,studySettings.strong);
  studySettings.showBar=$('studyBarToggle').checked;studySettings.showSession=$('studySessionToggle').checked;
  for(const [id] of levelDefs)studySettings.levels[id]=$('study-'+id).checked;
@@ -105,12 +105,12 @@ function setStudyText(id,text){const el=$(id);if(el.textContent!==text)el.textCo
 function renderChartStudies(s,hover,known,hoverIndex){
  const fmt=(v,suffix='')=>Number.isFinite(v)?v.toFixed(2)+suffix:'—';
  if(studySettings.showSession&&s){
-  setStudyText('sessionStudyTitle','RTH · 5m · '+s.elapsed+'/78');
+  setStudyText('sessionStudyTitle','RTH · 5m · '+s.elapsed+'/'+s.expected);
   const pct=s.adr&&s.current?100*s.current.range/s.adr:null;
   setStudyText('sessionStudyMini',fmt(pct,'%'));
   setStudyText('sessionStudyAdr',fmt(s.adr,' pts'));setStudyText('sessionStudyRange',fmt(s.current?.range,' pts'));setStudyText('sessionStudyPct',fmt(pct,'%'));
   $('sessionStudyProgress').style.width=Math.min(100,Math.max(0,pct||0))+'%';
-  setStudyText('sessionStudyGap',fmt(s.gap,' pts'));setStudyText('sessionStudyOR',s.or?fmt(s.or.range,' pts')+' · '+fmt(s.adr?100*s.or.range/s.adr:null,'%'):'—');
+  setStudyText('sessionStudyGap',fmt(s.gap,' pts')+' · '+fmt(s.gapPct,'%'));setStudyText('sessionStudyOR',s.or?fmt(s.or.range,' pts')+' · '+fmt(s.adr?100*s.or.range/s.adr:null,'%'):'—');
   setStudyText('sessionStudyBull',s.bull+' / '+s.strongBull);setStudyText('sessionStudyBear',s.bear+' / '+s.strongBear);
   setStudyText('sessionStudyEMA',s.emaReady?(s.above?s.above+' above':s.below?s.below+' below':'0'):'—');
   setStudyText('sessionStudyClosed',String(s.complete));
