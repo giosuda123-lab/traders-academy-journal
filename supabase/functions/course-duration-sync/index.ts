@@ -14,13 +14,23 @@ Deno.serve(async req=>{
  try{
   const bearer=req.headers.get("authorization")||"";
   if(!bearer.startsWith("Bearer "))return reply({message:"Login required"},401);
-  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(!url||!key)return reply({message:"Server is not configured"},503);
-  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const url=Deno.env.get("SUPABASE_URL");
+  const key="sb_publishable_rcMEGjuzhrugF4UiMmfr8g_5ciBAbu-";
+  if(!url)return reply({message:"Server is not configured"},503);
+  // Same public key and signed-in user context as the course admin UI.
+  // All reads and updates remain subject to existing RLS policies.
+  const db=createClient(url,key,{
+   global:{headers:{Authorization:bearer}},
+   auth:{persistSession:false,autoRefreshToken:false}
+  });
   const {data:auth,error:authError}=await db.auth.getUser(bearer.slice(7));
   if(authError||!auth.user)return reply({message:"Invalid login"},401);
   const {data:profile,error:profileError}=await db.from("profiles").select("is_admin").eq("id",auth.user.id).maybeSingle();
-  if(profileError||profile?.is_admin!==true)return reply({message:"Administrator access required"},403);
+  if(profileError){
+   console.error("Duration sync profile lookup failed",profileError.code);
+   return reply({message:"Administrator profile lookup failed",code:profileError.code},500);
+  }
+  if(profile?.is_admin!==true)return reply({message:"Administrator access required"},403);
   const streamKey=Deno.env.get("BUNNY_STREAM_API_KEY");
   if(!streamKey)return reply({message:"BUNNY_STREAM_API_KEY is not configured"},503);
   const {data:modules,error:moduleError}=await db.from("course_modules").select("id").eq("course_id",COURSE_ID);
