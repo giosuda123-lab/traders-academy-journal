@@ -151,6 +151,14 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 .lt-admin-editing #lesson-description:empty::before{content:'დააჭირე და დაწერე გაკვეთილის აღწერა...';color:var(--text3)}
 @media(max-width:640px){.lt-admin-fields{grid-template-columns:1fr}.lt-description{padding:12px}}
 
+.lt-course-duration{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 15px;margin:0 0 12px;border:1px solid #695331;border-radius:10px;background:linear-gradient(110deg,#302619,#211d17)}
+.lt-course-duration strong{display:block;color:#edc76d;font-size:19px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.lt-course-duration small{display:block;color:var(--text2);font-size:11px;margin-top:3px}
+.lt-duration-clock{color:#d9b575;font-size:30px;flex:none}
+.lt-duration-heading{color:#d9b575;white-space:nowrap}
+.lt-lesson-info{flex:1;min-width:0;overflow-wrap:anywhere}
+.lt-lesson .lt-ltime{flex:none;white-space:nowrap;margin:0;font:11px 'IBM Plex Mono',monospace;color:#d9b575;background:#201b14;border:1px solid #4c3d27;border-radius:5px;padding:4px 6px;align-self:center}
+@media(max-width:480px){.lt-course-duration{padding:9px 12px}.lt-course-duration strong{font-size:17px}.lt-lesson{gap:7px}.lt-lesson .lt-ltime{padding:3px 4px;font-size:10px}}
 </style>
 <style>
 .lt-top{flex-wrap:wrap}
@@ -167,9 +175,9 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 <section class="lt-main" aria-label="ვიდეოგაკვეთილი">
 <div class="lt-meta" id="breadcrumb">LEARNING TERMINAL</div>
 <h1 class="lt-h1" id="lesson-title">ვიდეოგაკვეთილი</h1>
-<div class="lt-sub" id="lesson-subtitle"><span id="lesson-module-name"></span><span id="lesson-index"></span></div>
-<div class="lt-studybar" aria-label="სასწავლო პროგრესი"><div class="lt-study-info"><span class="lt-study-eyebrow">შენი სასწავლო გზა</span><strong id="learning-summary">პროგრესი იტვირთება...</strong><div class="lt-studytrack"><span id="learning-progress-bar"></span></div></div><div class="lt-study-cta"><button class="lt-btn" type="button" id="continue-lesson" hidden>▶ გაგრძელება</button><button class="lt-btn" type="button" id="complete-lesson" aria-pressed="false">✓ დასრულებულად მონიშვნა</button></div><span class="lt-progress-message" id="progress-save-status" role="status" aria-live="polite"></span></div>
-<div class="lt-inline-admin-panel" id="lt-admin-panel" hidden><div class="lt-footrow"><strong>✎ გაკვეთილის რედაქტირება</strong><span class="lt-meta">ცვლილებები პირდაპირ ამ გვერდზე</span></div><div class="lt-admin-fields"><label>ხანგრძლივობა (წუთი:წამი)<input id="admin-lesson-duration" class="lt-input" placeholder="00:00" inputmode="numeric"/></label><label>ვიდეოს წყარო<select id="admin-video-provider" class="lt-input"><option value="unchanged">უცვლელი</option><option value="bunny">Bunny Stream</option><option value="youtube">YouTube</option><option value="none">ვიდეოს მოხსნა</option></select></label><label>ვიდეოს ID ან ბმული<input id="admin-video-id" class="lt-input" placeholder="Bunny Video ID ან YouTube URL"/></label></div><p class="lt-meta">სათაური და მოდული ზემოთ, ხოლო აღწერა ვიდეოს ქვემოთ შეცვალე. შენახვის შემდეგ ცვლილება მოსწავლეებსაც გამოუჩნდებათ.</p><div class="lt-footrow"><button class="lt-btn" id="admin-save-lesson" type="button">✓ ცვლილებების შენახვა</button><span id="admin-course-status" role="status" class="lt-progress-message"></span></div></div>
+<div class="lt-sub" id="lesson-subtitle"><span id="lesson-module-name"></span><span id="lesson-index"></span><span id="lesson-duration-heading" class="lt-duration-heading"></span></div>
+<div class="lt-course-duration"><div><span class="lt-study-eyebrow">კურსის სრული ხანგრძლივობა</span><strong id="course-total-duration">იტვირთება...</strong><small id="course-duration-coverage"></small></div><span aria-hidden="true" class="lt-duration-clock">◷</span></div><div class="lt-studybar" aria-label="სასწავლო პროგრესი"><div class="lt-study-info"><span class="lt-study-eyebrow">შენი სასწავლო გზა</span><strong id="learning-summary">პროგრესი იტვირთება...</strong><div class="lt-studytrack"><span id="learning-progress-bar"></span></div></div><div class="lt-study-cta"><button class="lt-btn" type="button" id="continue-lesson" hidden>▶ გაგრძელება</button><button class="lt-btn" type="button" id="complete-lesson" aria-pressed="false">✓ დასრულებულად მონიშვნა</button></div><span class="lt-progress-message" id="progress-save-status" role="status" aria-live="polite"></span></div>
+<div class="lt-inline-admin-panel" id="lt-admin-panel" hidden><div class="lt-footrow"><strong>✎ გაკვეთილის რედაქტირება</strong><span class="lt-meta">ცვლილებები პირდაპირ ამ გვერდზე</span></div><div class="lt-admin-fields"><label>ხანგრძლივობა (წუთი:წამი)<input id="admin-lesson-duration" class="lt-input" placeholder="00:00" inputmode="numeric"/></label><label>ვიდეოს წყარო<select id="admin-video-provider" class="lt-input"><option value="unchanged">უცვლელი</option><option value="bunny">Bunny Stream</option><option value="youtube">YouTube</option><option value="none">ვიდეოს მოხსნა</option></select></label><label>ვიდეოს ID ან ბმული<input id="admin-video-id" class="lt-input" placeholder="Bunny Video ID ან YouTube URL"/></label></div><p class="lt-meta">სათაური და მოდული ზემოთ, ხოლო აღწერა ვიდეოს ქვემოთ შეცვალე. შენახვის შემდეგ ცვლილება მოსწავლეებსაც გამოუჩნდებათ.</p><div class="lt-footrow"><button class="lt-btn" id="admin-save-lesson" type="button">✓ ცვლილებების შენახვა</button><button class="lt-btn" id="admin-sync-durations" type="button">↻ ყველა ვიდეოს დრო Bunny-დან</button><span id="admin-course-status" role="status" class="lt-progress-message"></span></div></div>
 <div class="lt-player">
 <div class="lt-screen" id="lt-video-screen"><div class="lt-screen-icon">▶</div><strong>დაცული ვიდეოპლეერი</strong><small>ლექციის არჩევის შემდეგ ჩაიტვირთება ვიდეო, თუ მასზე წვდომა გაქვს.</small></div>
 <div class="lt-playerfoot"><div class="lt-footrow"><span id="video-duration">მოლოდინი...</span><span id="video-status">დაცული ვიდეო არ არის ჩატვირთული</span></div></div>
@@ -209,6 +217,14 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 <script>
 (function(){
 'use strict';
+function durationSeconds(value){const n=Number(value);return Number.isFinite(n)&&n>0&&n<=2147483647?Math.round(n):0}
+function durationClock(value){const n=durationSeconds(value);if(!n)return '—';const h=Math.floor(n/3600),m=Math.floor(n/60)%60,s=String(n%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+s:m+':'+s}
+function durationAdmin(value){const n=durationSeconds(value);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+function durationTotal(items){let seconds=0,known=0;for(const item of items){const n=durationSeconds(item.durationSeconds);if(n){seconds+=n;known++}}return {seconds,known,missing:items.length-known}}
+function durationWords(n){const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return [h?h+' სთ':'',m?m+' წთ':'',s?s+' წმ':''].filter(Boolean).join(' ')||'0 წმ'}
+function durationGroup(items){const t=durationTotal(items);return t.known?(t.missing?'≥ ':'')+durationWords(t.seconds):'დრო უცნობია'}
+function refreshDurationSummary(){const t=durationTotal(lessons);el('course-total-duration').textContent=durationGroup(lessons);el('course-duration-coverage').textContent=t.missing?'ხანგრძლივობა მითითებულია '+t.known+' / '+lessons.length+' ლექციაზე':lessons.length?lessons.length+' ლექცია · სრული ვიდეომასალა':'ლექციები ჯერ არ არის';}
+
 let lessons=[];
 let expandedModuleId=null;
 let tab='lessons';
@@ -220,7 +236,7 @@ async function loadCurriculumForStudent(){
  if(!modules.length){lessons=[];selected=0;renderLesson();return}
  const l=await TA.sb.from('course_lessons').select('id,module_id,title,description,duration_seconds,sort_order').in('module_id',modules.map(x=>x.id)).order('sort_order').order('created_at');
  if(l.error)throw l.error;
- lessons=modules.flatMap(mod=>(l.data||[]).filter(x=>x.module_id===mod.id).map(x=>({id:x.id,title:x.title,description:x.description||'',durationSeconds:x.duration_seconds||0,duration:Math.floor(x.duration_seconds/60)+':'+String(x.duration_seconds%60).padStart(2,'0'),module:mod.title,moduleId:mod.id})));
+ lessons=modules.flatMap(mod=>(l.data||[]).filter(x=>x.module_id===mod.id).map(x=>({id:x.id,title:x.title,description:x.description||'',durationSeconds:durationSeconds(x.duration_seconds),duration:durationAdmin(x.duration_seconds),module:mod.title,moduleId:mod.id})));
  selected=Math.min(selected,Math.max(lessons.length-1,0));
  expandedModuleId=lessons[selected]?.moduleId||null;
  renderLesson();
@@ -470,6 +486,22 @@ window.addEventListener('ta-admin-mode-change',event=>{
 });
 window.addEventListener('ta-inline-admin-save-course',saveInlineCourse);
 el('admin-save-lesson').addEventListener('click',saveInlineCourse);
+el('admin-sync-durations').addEventListener('click',async()=>{
+ if(!adminVerified||!adminMode||!user)return;
+ const button=el('admin-sync-durations'),message=el('admin-course-status');
+ if(adminLessonDrafts.size){message.textContent='ჯერ შეინახე მიმდინარე ცვლილებები.';return}
+ button.disabled=true;el('admin-save-lesson').disabled=true;
+ message.textContent='ვიდეოების ხანგრძლივობა მოწმდება...';
+ try{
+  const {data,error}=await TA.sb.functions.invoke('course-duration-sync',{body:{}});
+  if(error||!data?.ok)throw Error(data?.message||error?.message||'სინქრონიზაცია ვერ მოხერხდა');
+  const durations=new Map(data.durations.map(x=>[x.id,x.seconds]));
+  for(const lesson of lessons){if(durations.has(lesson.id)){lesson.durationSeconds=durationSeconds(durations.get(lesson.id));lesson.duration=durationAdmin(lesson.durationSeconds)}}
+  renderLesson(true);
+  message.textContent='✓ განახლდა '+data.updated+' ლექცია · უცვლელი '+data.unchanged+' · ვერ მოიძებნა '+data.unavailable;
+ }catch(e){message.textContent='სინქრონიზაცია ვერ მოხერხდა: '+e.message+' (შეამოწმე course-duration-sync და Bunny API secret).';}
+ finally{button.disabled=false;el('admin-save-lesson').disabled=false}
+});
 for(const id of ['lesson-title','lesson-module-name','lesson-description','admin-lesson-duration','admin-video-provider','admin-video-id']){
  el(id).addEventListener('input',captureAdminLessonDraft);
  el(id).addEventListener('change',captureAdminLessonDraft);
@@ -507,7 +539,7 @@ function refreshLearningProgress(){
  document.querySelectorAll('[data-progress-module-id]').forEach(span=>{
    const moduleLessons=lessons.filter(x=>x.moduleId===span.dataset.progressModuleId);
    const count=moduleLessons.filter(x=>progress.get(x.id)?.completed).length;
-   span.textContent=count+'/'+moduleLessons.length+' დასრულებული · '+(moduleLessons.length?Math.round(count/moduleLessons.length*100):0)+'%';
+   span.textContent=count+'/'+moduleLessons.length+' დასრულებული · '+(moduleLessons.length?Math.round(count/moduleLessons.length*100):0)+'% · '+durationGroup(moduleLessons);
  });
 }
 async function updateLearningProgress(id,changes){
@@ -683,7 +715,9 @@ function renderLesson(preserveDraft=false){
  el('lesson-description-panel').hidden=!l.description&&!adminMode;
  setLessonInlineEditor();
  el('breadcrumb').textContent=(l.module||'TRADER\'S ACADEMY').toLocaleUpperCase('ka')+' / LEARNING TERMINAL';
- el('video-duration').textContent=l.duration!=='0:00'?'ხანგრძლივობა: '+l.duration:'';el('prev').disabled=selected===0;el('next').disabled=selected>=lessons.length-1;
+ refreshDurationSummary();
+ el('lesson-duration-heading').textContent=lessons.length?' · ◷ '+(l.durationSeconds?durationClock(l.durationSeconds):'დრო უცნობია'):'';
+ el('video-duration').textContent=lessons.length?'ხანგრძლივობა: '+(l.durationSeconds?durationClock(l.durationSeconds):'ჯერ არ არის მითითებული'):'';el('prev').disabled=selected===0;el('next').disabled=selected>=lessons.length-1;
  refreshLearningProgress();
  const target=el('lesson-list');target.replaceChildren();
  const search=el('lesson-filter').value.trim().toLocaleLowerCase('ka');
@@ -707,7 +741,7 @@ function renderLesson(preserveDraft=false){
    const moduleLessons=lessons.filter(item=>item.moduleId===group.id);
    const moduleDone=moduleLessons.filter(item=>progress.get(item.id)?.completed).length;
    const modulePercent=moduleLessons.length?Math.round(100*moduleDone/moduleLessons.length):0;
-   count.textContent=moduleDone+'/'+moduleLessons.length+' დასრულებული · '+modulePercent+'%';
+   count.textContent=moduleDone+'/'+moduleLessons.length+' დასრულებული · '+modulePercent+'% · '+durationGroup(moduleLessons);
    name.append(count);
    const chevron=document.createElement('span');chevron.className='lt-module-chevron';chevron.textContent='⌄';chevron.setAttribute('aria-hidden','true');
    head.append(name,chevron);
@@ -717,7 +751,7 @@ function renderLesson(preserveDraft=false){
      const b=document.createElement('button');b.type='button';b.className='lt-lesson';b.dataset.progressLessonId=lesson.id;b.setAttribute('aria-current',String(index===selected));
      const num=document.createElement('span');num.className='lt-number';num.textContent=String(group.items.findIndex(x=>x.index===index)+1).padStart(2,'0');
      const info=document.createElement('span');const title=document.createElement('span');title.className='lt-ltitle';title.textContent=lesson.title;
-     const time=document.createElement('span');time.className='lt-ltime';time.textContent=lesson.duration==='0:00'?'':lesson.duration;info.append(title,time);b.append(num,info);
+     const time=document.createElement('span');time.className='lt-ltime';time.textContent=lesson.durationSeconds?durationClock(lesson.durationSeconds):'—';time.title=lesson.durationSeconds?'ხანგრძლივობა: '+durationWords(lesson.durationSeconds):'ხანგრძლივობა ჯერ არ არის მითითებული';info.className='lt-lesson-info';info.append(title);b.append(num,info,time);
      if(progress.get(lesson.id)?.completed){const check=document.createElement('span');check.className='lt-lesson-completed';check.textContent='✓';check.title='დასრულებული';b.append(check)}
      b.addEventListener('click',()=>chooseLesson(index));content.append(b);
    });
