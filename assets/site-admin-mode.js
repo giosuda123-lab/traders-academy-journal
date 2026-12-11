@@ -7,7 +7,7 @@ if(window.TAInlineAdmin)return;
 const DB_URL='https://wodwjidgyztutjmopjga.supabase.co';
 const DB_KEY='sb_publishable_rcMEGjuzhrugF4UiMmfr8g_5ciBAbu-';
 let db=null,enabled=false,verified=false,working=false;
-let publicTextsPromise=null,publicTextsLoaded=false,authCheck=null,checkedToken=null,authEpoch=0;
+let publicTextsPromise=null,publicTextsLoaded=false,authCheck=null,checkedToken=null,authEpoch=0,verifiedUserId=null,checkedAt=0;
 const isCourse=location.pathname.startsWith('/learn/');
 const isJournal=location.pathname.startsWith('/journal/');
 const isAdminPage=location.pathname.startsWith('/admin/');
@@ -149,7 +149,7 @@ function openAdminLogin(){
 }
 
 function resetAdmin(){
- authEpoch++; checkedToken=null; authCheck=null;
+ authEpoch++; checkedToken=null; authCheck=null; verifiedUserId=null; checkedAt=0;
  verified=false;enabled=false;
  try{sessionStorage.removeItem('ta-admin-edit-mode')}catch{}
  document.getElementById('ta-inline-admin')?.remove();mountAdminEntry();
@@ -164,12 +164,13 @@ async function init(){
    const {data:sessionData,error:sessionError}=await getDb().auth.getSession();
    const session=sessionData?.session;
    // Guests do not need an Auth server call or profile query.
-   if(sessionError||!session?.user)return;
+   if(sessionError||!session?.user){if(verified)resetAdmin();return;}
+   if(verifiedUserId&&verifiedUserId!==session.user.id)resetAdmin();
    const token=session.access_token;
    if(authCheck?.token===token)return authCheck.promise;
    const epoch=authEpoch;
    const request=(async()=>{
-     const {data,error}=await getDb().auth.getUser();
+     const {data,error}=await (window.TA?.getVerifiedUser ? window.TA.getVerifiedUser() : getDb().auth.getUser());
      if(error||data?.user?.id!==session.user.id)return;
      let allowed;
      if(window.TA?.isAdmin)allowed=await window.TA.isAdmin(data.user.id);
@@ -179,9 +180,9 @@ async function init(){
        allowed=!!profile?.is_admin;
      }
      if(epoch!==authEpoch||authCheck?.token!==token)return;
-     checkedToken=token;
+     checkedToken=token;checkedAt=Date.now();
      if(!allowed){if(verified)resetAdmin();return;}
-     verified=true;toolbar();document.getElementById('ta-admin-entry')?.remove();
+     verified=true;verifiedUserId=data.user.id;toolbar();document.getElementById('ta-admin-entry')?.remove();
      try{if(!enabled&&sessionStorage.getItem('ta-admin-edit-mode')==='1')toggle()}catch{}
    })().finally(()=>{if(authCheck?.token===token)authCheck=null});
    authCheck={token,promise:request};
@@ -196,7 +197,8 @@ function start(){
  try{getDb().auth.onAuthStateChange((event,session)=>{
    if(event==='SIGNED_OUT'){resetAdmin();return;}
    if(event==='SIGNED_IN')setTimeout(()=>{
-     if(session?.access_token&&session.access_token!==checkedToken)init();
+     if(verifiedUserId&&verifiedUserId!==session?.user?.id)resetAdmin();
+     if(session?.access_token&&(session.access_token!==checkedToken||Date.now()-checkedAt>60000))init();
    },0);
  })}catch{}
 }
