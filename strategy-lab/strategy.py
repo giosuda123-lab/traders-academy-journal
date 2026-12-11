@@ -3,13 +3,18 @@ def standard_signal(b, side, body, zone):
     o,h,l,c=b['ohlc']; r=h-l
     return r>0 and side*(c-o)>0 and abs(c-o)+1e-9>=body*r and ((c-l) if side==1 else (h-c))+1e-9>=(1-zone)*r
 
+def is_inside_bar(current, previous):
+    return current['ohlc'][1] <= previous['ohlc'][1] and current['ohlc'][2] >= previous['ohlc'][2]
+
 def ii_signal(bars, side, mode):
-    if mode=='off' or len(bars)<3: return False
-    for a,b in zip(bars[-3:-1],bars[-2:]):
-        _,ah,al,_=a['ohlc']; _,bh,bl,_=b['ohlc']
-        if (side==1 or mode=='classic') and bh>ah: return False
-        if (side==-1 or mode=='classic') and bl<al: return False
-    return True
+    # `side` is retained for compatibility; containment is direction-independent.
+    return mode!='off' and len(bars)>=3 and is_inside_bar(bars[-2], bars[-3]) and is_inside_bar(bars[-1], bars[-2])
+
+def ii_evidence(bars, mode):
+    last=bars[-3:]
+    checks=[dict(high_le_previous=b['ohlc'][1]<=a['ohlc'][1],low_ge_previous=b['ohlc'][2]>=a['ohlc'][2]) for a,b in zip(last,last[1:])]
+    pattern=len(last)==3 and all(c['high_le_previous'] and c['low_ge_previous'] for c in checks)
+    return dict(bars=[dict(time=b['time'],ohlc=list(b['ohlc'])) for b in last],checks=checks,pattern_valid=pattern,enabled=mode!='off',signal_valid=pattern and mode!='off')
 
 class EMASetup:
     def __init__(self, side, p):
