@@ -21,6 +21,7 @@
 <meta name="twitter:description" content="Traders Academy - გიორგი სუდაძის სავაჭრო აკადემია. Price Action მეთოდოლოგია, პრემიუმ 1-on-1 მენტორობა და ყოველდღიური ბაზრის ანალიზი." id="tw-desc"/>
 <meta name="twitter:image" content="https://tradersacademy.ge/assets/og-image.jpg" id="tw-image"/>
 <link rel="stylesheet" href="/assets/site.css?v=1789653388"/>
+<link rel="stylesheet" href="/assets/premium-motion.css?v=1"/>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -37,7 +38,7 @@
 }
 </script>
 </head>
-<body>
+<body class="ta-premium">
 <a href="#main-content" class="skip-link">კონტენტზე გადასვლა</a>
 <header id="ta-nav" class="nav"></header>
 <main id="main-content">
@@ -162,6 +163,24 @@
 
 <hr class="hr"/>
 
+<section class="section pm-stage" data-pm-stage hidden aria-label="Traders Academy-ის სასწავლო ეკოსისტემა">
+  <div class="wrap">
+    <div class="pm-stage-head">
+      <div>
+        <div class="pm-kicker mono">TRADERS ACADEMY / WORKSPACE</div>
+        <div class="serif pm-stage-title" role="heading" aria-level="2">თრეიდერის სასწავლო ეკოსისტემა</div>
+        <div class="pm-stage-lead">სწავლა, პრაქტიკა, სავაჭრო ანალიზი და კვლევა — გაეცანი პლატფორმის ხელსაწყოებს.</div>
+      </div>
+    </div>
+    <div class="pm-stage-shell">
+      <div class="pm-tabs" role="tablist" aria-label="პროდუქტების დემონსტრაცია"></div>
+      <div class="pm-panel" id="pm-product-panel" role="tabpanel" tabindex="0"></div>
+    </div>
+  </div>
+</section>
+
+<hr class="hr"/>
+
 <section class="section">
   <div class="wrap io-reveal">
     <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:28px; flex-wrap:wrap; gap:10px;">
@@ -231,10 +250,7 @@
 <script>
   TA.mountNav('/');
   TA.mountFooter();
-  TA.initScrollReveal();
-  TA.initScrollRevealRepeat();
-  TA.mountAmbient();
-  TA.initCountUp();
+  // Existing proof numbers remain immediately readable; no count-up layout shift.
 
   (function renderTicker(){
     const items = [
@@ -303,5 +319,6 @@
     }
   })();
 </script>
+<script src="/assets/premium-motion.js?v=1" defer></script>
 </body>
 </html>
