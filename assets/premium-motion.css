@@ -151,3 +151,8 @@
 .ta-premium .pm-carousel>.card:focus-within {transform:none}
 @media (hover:none),(pointer:coarse){.ta-premium main .card:hover,.ta-premium .btn:hover {transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){html:has(body.ta-premium){scroll-behavior:auto!important}}
+
+@keyframes pm-page-enter {from{opacity:.88;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ .ta-premium:not(:has(.hero-photo)) #main-content {animation:pm-page-enter 180ms var(--pm-ease)}
+}
