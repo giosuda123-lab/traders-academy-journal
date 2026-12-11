@@ -82,4 +82,34 @@ class V2Tests(unittest.TestCase):
     def test_drawdown_zero_equity_and_recovery(self):
         ts=[dict(initial_r=r,entry_time=f'2024-01-0{i+1}T09:30',exit_time=f'2024-01-0{i+1}T12:00') for i,r in enumerate([-1,-1,3])];m=extended_metrics(ts);self.assertEqual(m['max_dd_trade_count_r'],2);self.assertEqual(m['max_dd_recovery_trades_r'],1);self.assertEqual(m['normalized_net_usd'],1000)
 
+
+class RunnerOrderLifecycle(unittest.TestCase):
+    def run_fixture(self,expire=True,reset=False):
+        import csv,tempfile
+        from unittest.mock import patch
+        import runner
+        class Synthetic(EMASetupV2):
+            def bar(self,b,history):
+                self.diagnostic={'standard_valid':True};self.reset_reason=None
+                if self.side==-1:return None,False
+                if b['time'].endswith('09:30'):
+                    return dict(side=1,kind='stop',level=110.,stop=95.,signal=b['time'],touch=b['time'],pivot=b['time'],away_start=b['time'],distance=18,signal_type='standard'),False
+                if b['time'].endswith('09:35'):
+                    if reset:self.reset_reason='Synthetic setup invalidation';return None,True
+                    return dict(side=1,kind='stop',level=101.,stop=95.,signal=b['time'],touch=b['time'],pivot=b['time'],away_start=b['time'],distance=18,signal_type='standard'),False
+                return None,False
+        with tempfile.NamedTemporaryFile(mode='w',suffix='.csv') as f:
+            w=csv.writer(f);w.writerow(['datetime_et','open','high','low','close','volume']);t=datetime(2024,1,4,9,30)
+            for i in range(390):
+                h=102 if i>=10 else 100.5;w.writerow([(t+timedelta(minutes=i)).isoformat(),100,h,99.5,100,1])
+            f.flush()
+            with patch.dict(runner.STRATEGIES,{'ema_pullback_v2':Synthetic}):
+                return runner.run(f.name,dict(strategy='ema_pullback_v2',ema=1,expire_at_close=expire,pending=0 if reset else 1),capture=True)
+    def test_expired_pending_does_not_block_next_closed_bar(self):
+        old=self.run_fixture(False);new=self.run_fixture(True)
+        self.assertEqual(len(old['trades']),0);self.assertEqual(len(new['trades']),1);self.assertEqual(new['trades'][0]['signal'],'2024-01-04T09:35');self.assertEqual(new['trades'][0]['entry_time'],'2024-01-04T09:40')
+        ev=new['visual']['days']['2024-01-04']['events'];cancel=next(e for e in ev if e['kind']=='Order Cancelled' and 'expired' in e['reason']);placed=[e for e in ev if e['kind']=='Order Placed'];self.assertLess(cancel['seq'],placed[-1]['seq']);self.assertEqual(cancel['time'],placed[-1]['time'])
+    def test_invalidated_pending_cancelled_at_closed_bar(self):
+        x=self.run_fixture(True,True);self.assertEqual(len(x['trades']),0);e=next(e for e in x['visual']['days']['2024-01-04']['events'] if e['kind']=='Order Cancelled');self.assertEqual(e['reason'],'Synthetic setup invalidation');self.assertEqual(e['time'],'2024-01-04T09:40')
+
 if __name__=='__main__':unittest.main()
