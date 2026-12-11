@@ -3,11 +3,11 @@ import csv,gzip,math,statistics,random,json,sys
 from datetime import datetime,timedelta
 from itertools import groupby
 from zoneinfo import ZoneInfo
-from strategy import EMASetup,standard_signal,ii_signal
+from strategy import EMASetup,standard_signal,ii_signal,ii_evidence
 from engine import execute_minute,close_position
 
 STRATEGIES={'ema_pullback':EMASetup}
-DEFAULT=dict(dynamic_enabled=True,target_timing='path',strategy='ema_pullback',instrument='ES',frame=5,ema=20,away=18,body=.25,zone=.35,entry_ticks=1,stop_ticks=1,budget=1000,initial_r=1.,actual_mult=2.,start='09:30',end='16:00',cutoff=6,ii='directional',pending=1,touch_only=False,cycle='single',sizing='whole',mes_fallback=False,return_ticks=1,buffer=0,min_mode='ticks',min_ticks=4,min_ratio=.1,execution='conservative',fee=0.,slippage=0,reset_daily=True,ema_scope='rth',from_date='',to_date='',early_closes={},tick=.25,point=50.)
+DEFAULT=dict(dynamic_enabled=True,target_timing='path',strategy='ema_pullback',instrument='ES',frame=5,ema=20,away=18,body=.25,zone=.35,entry_ticks=1,stop_ticks=1,budget=1000,initial_r=1.,actual_mult=2.,start='09:30',end='16:00',cutoff=6,ii='classic',pending=1,touch_only=False,cycle='single',sizing='whole',mes_fallback=False,return_ticks=1,buffer=0,min_mode='ticks',min_ticks=4,min_ratio=.1,execution='conservative',fee=0.,slippage=0,reset_daily=True,ema_scope='rth',from_date='',to_date='',early_closes={},tick=.25,point=50.)
 # Explicit, dataset-observed contiguous shortened days; not an official exchange calendar.
 OBSERVED_SHORT={d:'13:00' for d in '2024-01-15 2024-02-19 2024-05-27 2024-06-19 2024-07-04 2024-09-02 2024-11-28 2025-01-20 2025-05-26 2025-06-19 2025-07-04 2025-09-01 2026-01-19 2026-02-16 2026-05-25 2026-06-19 2026-07-03 2026-09-07'.split()}
 OBSERVED_SHORT.update({d:'13:15' for d in '2024-07-03 2024-11-29 2024-12-24 2025-07-03 2025-11-28 2025-12-24'.split()})
@@ -35,6 +35,8 @@ def parameters(params):
     if not math.isfinite(p['fee']) or p['fee']<0: raise ValueError('Invalid fee')
     for k,opts in dict(ii=('off','directional','classic'),cycle=('single','multiple'),sizing=('whole','normalized'),min_mode=('off','ticks','ratio'),execution=('conservative','optimistic','high_first','low_first'),ema_scope=('rth','all'),target_timing=('path','next_open')).items():
         if p[k] not in opts: raise ValueError('Invalid '+k)
+    # Legacy enabled setting now uses strict containment, never one-sided II.
+    if p['ii']=='directional': p['ii']='classic'
     if hm(p['start'])%p['frame'] or hm(p['end'])%p['frame']: raise ValueError('Session bounds must align with signal timeframe')
     if hm(p['end'])<=hm(p['start']) or p['cutoff']*p['frame']>=hm(p['end'])-hm(p['start']): raise ValueError('Invalid session/cutoff')
     for k in ('from_date','to_date'):
@@ -195,7 +197,7 @@ def run(path,params=None,progress=lambda x:None,capture=False):
                 signal,reset=setup.bar(b,history)
                 if capture:
                     o,h,l,c=b['ohlc'];side=setup.side;r=h-l;body=abs(c-o)/r if r else None;location=((c-l) if side==1 else (h-c))/r if r else None
-                    details=dict(side=side,bar_time=b['time'],available=available,price=c,ema=ema,body=body,closing_location=location,bars_away=setup.distance,pivot=setup.pivot,touch=setup.touch,adverse_extreme=side*setup.extreme if setup.extreme is not None else None)
+                    details=dict(standard_valid=standard_signal(b,side,p['body'],p['zone']),inside_inside=ii_evidence(history,p['ii']),side=side,bar_time=b['time'],available=available,price=c,ema=ema,body=body,closing_location=location,bars_away=setup.distance,pivot=setup.pivot,touch=setup.touch,adverse_extreme=side*setup.extreme if setup.extreme is not None else None)
                     if reset:event('Setup Reset',close_time,**details,reason='Two bars on opposite side of EMA')
                     if setup.armed and not was_armed:event('Setup Armed',close_time,**details,away_start=setup.cycle_start)
                     if setup.active and not was_active:event('EMA Touch',close_time,**details)
@@ -229,7 +231,7 @@ def run(path,params=None,progress=lambda x:None,capture=False):
         last_day=day
     quality['conflict_days']=sorted(quality['conflict_days']);quality['last_day']=last_day;quality['rejected_orders']=rejected
     result=dict(params=public_params,quality=quality,metrics=metrics(trades),groups=groups(trades),monte_carlo=monte_carlo(trades),trades=trades)
-    if capture:result['visual']=dict(version=1,days=visual,assumption='Simulated OHLC paths; sequence within minute, not tick timestamps')
+    if capture:result['visual']=dict(version=2,days=visual,assumption='Simulated OHLC paths; sequence within minute, not tick timestamps')
     return result
 
 def trade_chart(path,params,day,frame=5):
@@ -245,7 +247,7 @@ def trade_chart(path,params,day,frame=5):
         if date>day:break
     raise ValueError('Trade date unavailable')
 
-OPT_VALUES=dict(away=[10,15,18,20,25,30],ema=[10,20,30,50],body=[.2,.25,.4,.5],zone=[.2,.25,.35,.4],initial_r=[.5,1,1.5,2],actual_mult=[1,1.5,2,2.5,3],min_ticks=[0,2,4,6,8,10],buffer=[0,1],ii=['directional','off'],cutoff=[4,5,6,8])
+OPT_VALUES=dict(away=[10,15,18,20,25,30],ema=[10,20,30,50],body=[.2,.25,.4,.5],zone=[.2,.25,.35,.4],initial_r=[.5,1,1.5,2],actual_mult=[1,1.5,2,2.5,3],min_ticks=[0,2,4,6,8,10],buffer=[0,1],ii=['classic','off'],cutoff=[4,5,6,8])
 def optimize(path,params,key,dev_start,dev_end,oos_end,progress=lambda x:None):
     if key not in OPT_VALUES or not dev_start<=dev_end<oos_end:raise ValueError('Choose a valid parameter and chronological development/OOS dates')
     oos_start=(datetime.fromisoformat(dev_end)+timedelta(days=1)).date().isoformat()
