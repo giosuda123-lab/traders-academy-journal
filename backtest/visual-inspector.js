@@ -58,7 +58,7 @@ function visualRenderRejected(){
  if(!events.length)root.append(visualNode('small','No saved rejection events for this date and search.'));
 }
 function visualOpenRejected(){
- if(!visual||visual.mode!=='inspect')return;$('visualRejectDate').value=$('date').value;visual.rejectPage=0;visualRenderRejected();$('visualRejectDialog').showModal();
+ if(!visual||visual.mode!=='inspect')return;if($('visualMoreDialog').open)$('visualMoreDialog').close();$('visualRejectDate').value=$('date').value;visual.rejectPage=0;visualRenderRejected();$('visualRejectDialog').showModal();
 }
 function visualSetPreset(mode){
  if(!visualPresets[mode])return;visual.preset=mode;visual.layers={...visualPresets[mode]};if(!visual.sub&&(mode==='debug'||mode==='clean')){$('visualTimeline').hidden=mode==='clean';$('visualTimelineToggle').setAttribute('aria-expanded',String(mode==='debug'));}visualUpdateLayers();
