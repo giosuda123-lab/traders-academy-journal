@@ -214,7 +214,7 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 </section></div></aside>
 </div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/assets/site.js"></script>
+<script src="/assets/site.js?v=testimonials-egress-1"></script>
 <script src="https://assets.mediadelivery.net/playerjs/player-0.1.0.min.js"></script>
 <script>
 (function(){
@@ -675,7 +675,7 @@ async function fetchNotes(){
 async function initAuth(){
  try{
   if(!window.TA||!TA.sb)throw new Error('ავტორიზაციის ბიბლიოთეკა ვერ ჩაიტვირთა');
-  const {data:{user:verified},error:authError}=await TA.sb.auth.getUser();
+  const {data:{user:verified},error:authError}=await (TA.getVerifiedUser ? TA.getVerifiedUser() : TA.sb.auth.getUser());
   if(authError)throw authError;
   user=verified;
   if(!user){
