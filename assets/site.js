@@ -235,15 +235,25 @@ window.TA = (function(){
 
   // Coalesce simultaneous requests only; never persist authorization decisions.
   let sessionInFlight = null;
+  let verifiedUserInFlight = null;
   const adminInFlight = new Map();
   function getUser(){
     if (!sessionInFlight) {
-      sessionInFlight = (async()=>{
+      const request = (async()=>{
         const { data: { session } } = await sb.auth.getSession();
         return session && session.user ? session.user : null;
-      })().finally(()=>{sessionInFlight=null;});
+      })().finally(()=>{if(sessionInFlight===request)sessionInFlight=null;});
+      sessionInFlight=request;
     }
     return sessionInFlight;
+  }
+
+  function getVerifiedUser(){
+    if(!verifiedUserInFlight){
+      const request=sb.auth.getUser().finally(()=>{if(verifiedUserInFlight===request)verifiedUserInFlight=null;});
+      verifiedUserInFlight=request;
+    }
+    return verifiedUserInFlight;
   }
 
   async function isAdmin(userId){
@@ -263,7 +273,7 @@ window.TA = (function(){
   let permissionUserId = null;
   sb.auth.onAuthStateChange((event,session)=>{
     const id=session?.user?.id||null;
-    if(event==='SIGNED_OUT'||permissionUserId!==id)adminInFlight.clear();
+    if(event==='SIGNED_OUT'||permissionUserId!==id){adminInFlight.clear();sessionInFlight=null;verifiedUserInFlight=null;}
     permissionUserId=id;
   });
 
@@ -468,7 +478,7 @@ window.TA = (function(){
     return data.publicUrl;
   }
 
-  return { sb, escapeHtml, fmtDate, withTimeout, CATEGORY_LABELS, mountNav, mountFooter, getUser, isAdmin, ensureProfile, renderAuthWidget, initScrollReveal, initScrollRevealRepeat, mountAmbient, initCountUp, uploadVideoFile, trackEvent, initNavScrollEffects, mountScrollProgress };
+  return { sb, escapeHtml, fmtDate, withTimeout, CATEGORY_LABELS, mountNav, mountFooter, getUser, getVerifiedUser, isAdmin, ensureProfile, renderAuthWidget, initScrollReveal, initScrollRevealRepeat, mountAmbient, initCountUp, uploadVideoFile, trackEvent, initNavScrollEffects, mountScrollProgress };
 })();
 
 
