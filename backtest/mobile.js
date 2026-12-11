@@ -108,7 +108,7 @@ function setupMobileWorkspace(){
   if(e.pointerType!=='touch'||!mobile)return original.move(e);
   if(!touches.has(e.pointerId))return;touches.set(e.pointerId,xy(e));
   if(pinch&&touches.size>=2){
-   const perDay=Math.ceil(($('session').value==='RTH'?390:1380)/+$('frame').value),available=Math.max(pinch.count,past.length+state.index+1,allReplayDates.length*perDay);
+   const perDay=Math.ceil(($('session').value==='RTH'?replayRthEnd()-570:1380)/+$('frame').value),available=Math.max(pinch.count,past.length+state.index+1,allReplayDates.length*perDay);
    const v=mobilePinchView(pinch,pair(),available,plotLeft(),plotRight(canvas.clientWidth));count=v.count;offset=limitOffset(v.offset);vertical=v.vertical;queueDraw();return;
   }
   if(touches.size>1||pinch)return;

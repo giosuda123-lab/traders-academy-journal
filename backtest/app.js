@@ -1,20 +1,22 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=23');
+const worker=new Worker('engine.js?v=24');
 let past=[],before,version=0,loading=false;
 let visualFuture=[],visualAfter=null,visualLoadingFuture=false;
 function visualHistoryActive(){return visual?.mode==='inspect';}
-function visualLoadFuture(){if(!visualHistoryActive()||!visualAfter||visualLoadingFuture)return;visualLoadingFuture=true;worker.postMessage({futureHistory:true,after:visualAfter,version,frame:+$('frame').value});}
+function visualLoadFuture(){if(!visualHistoryActive()||!visualAfter||visualLoadingFuture)return;visualLoadingFuture=true;worker.postMessage({futureHistory:true,after:visualAfter,version,rthEnd:replayRthEnd(),frame:+$('frame').value});}
 function loadEarlier(){
   if(!before||loading)return;
   loading=true;
-  worker.postMessage({history:true,before,version,session:$('session').value,frame:+$('frame').value});
+  worker.postMessage({history:true,before,version,rthEnd:replayRthEnd(),session:$('session').value,frame:+$('frame').value});
 }
 let revealCache=null,researchMode=false,allReplayDates=[],allRthDates=[],dayEmaSeed=null,filterRequest=0,filterActive=false;
 const labQuery=new URLSearchParams(location.search);
 const labDate=labQuery.get('labDate')||'',labTime=labQuery.get('labTime')||'';
 let labPreview=false,labInitialSeek=false;
+// Preserve the original 78-bar Strategy Lab result session; ordinary Replay/Research uses 81 bars.
+function replayRthEnd(){return labPreview?960:975;}
 function labMinute(value){const m=/^(\d{2}):(\d{2})$/.exec(value);if(!m||+m[1]>23||+m[2]>59)return null;return +m[1]*60+ +m[2];}
 
 function revealed(){
@@ -123,7 +125,7 @@ function requestDay(){
   cursor=null;$('chartMenu').hidden=true;hideCrosshairOrder();syncDateEntry();
   pause();
   $('workspace').inert=true;
-  worker.postMessage($('date').value);
+  worker.postMessage({day:$('date').value,rthEnd:replayRthEnd()});
 }
 function freshReplayCursor(bars){return {index:0,minute:Math.max(0,(bars[0]?.rows.length??1)-1)}}
 function replayStepDelay(speed,remaining){return Math.max(8,Math.min(90,Math.floor(Math.min(360,speed*.72)/Math.max(1,remaining))))}
@@ -131,7 +133,7 @@ function openSession(){
   cursor=null;$('chartMenu').hidden=true;hideCrosshairOrder();pause();
   $('workspace').inert=false;
   const date=$('date').value,session=$('session').value,frame=$('frame').value;
-  const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<960);
+  const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<replayRthEnd());
   bars=barsFor(active,+frame);
   const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
   key=prefix+(visual?':visual:'+visual.id+':'+visual.mode+':'+(visual.sub?'sub':'main')+':'+(visual.mode==='inspect'?'all':visual.selected?.id||'day'):labPreview?':strategy-lab-preview':'')+(researchMode?':research-v1':':timeline-v1');
@@ -581,7 +583,7 @@ function crosshairTimeAt(index,known,pastLength,frame,session,date){
  const last=known.at(-1);
  if(!last||index+pastLength<known.length)return null;
  const minute=last.t+(index+pastLength-known.length+1)*frame;
- if(minute>=(session==='RTH'?960:1020))return null;
+ if(minute>=(session==='RTH'?replayRthEnd():1020))return null;
  return {minute,date:last.date||date};
 }
 function priceZoom(current,logDelta){ // Numerical safety only: prevent overflow/underflow in Canvas price transforms.
@@ -600,7 +602,7 @@ canvas.onwheel=e=>{
   }
   const old=count;
   // The maximum view is the dataset's available time span, not a fixed candle count.
-  const perDay=Math.ceil(($('session').value==='RTH'?390:1380)/+$('frame').value);
+  const perDay=Math.ceil(($('session').value==='RTH'?replayRthEnd()-570:1380)/+$('frame').value);
   const available=Math.max(count,past.length+state.index+1,$('date').options.length*perDay);
   count=candleZoom(count,e.deltaY,available);
   offset=limitOffset(offset+(old-count)*(1-(e.offsetX-plotLeft())/(plotRight(canvas.clientWidth)-plotLeft())));
@@ -667,13 +669,13 @@ function syncFilterUI(){
 function filterValues(){
  const num=(id,min,max)=>{const n=$(id).valueAsNumber;if(!Number.isFinite(n)||n<min||n>max)throw Error('შეამოწმე პარამეტრები');return n};
  const integer=(id,min,max)=>{const n=num(id,min,max);if(!Number.isInteger(n))throw Error('ბარების რაოდენობა მთელი რიცხვი უნდა იყოს');return n};
- const f={gap:'any',minGap:0,first:'any',direction:'any',window:5,run:0,strong:0,body:50,minDirectional:0,emaSide:'any',emaRun:20,emaFrom:'anywhere',extreme:'any',extremeWindow:7,orEnabled:false,orBars:18,adrDays:8,orMax:51};
- if(filterEnabled('gap')){f.gap=$('filterGap').value;f.minGap=num('filterMinGap',0,100000)}
+ const f={gap:'any',gapEnabled:false,minGap:0,minGapPct:0,maxGapPct:null,first:'any',direction:'any',window:5,run:0,strong:0,body:50,minDirectional:0,emaSide:'any',emaRun:20,emaFrom:'anywhere',extreme:'any',extremeWindow:7,orEnabled:false,orBars:18,adrDays:8,orMax:51};
+ if(filterEnabled('gap')){f.gapEnabled=true;f.gap=$('filterGap').value;f.minGap=num('filterMinGap',0,100000);f.minGapPct=num('filterMinGapPct',0,1000);f.maxGapPct=$('filterMaxGapPct').value.trim()===''?null:num('filterMaxGapPct',0,1000);if(f.maxGapPct!==null&&f.maxGapPct<f.minGapPct)throw Error('Gap-ის მაქსიმალური % მინიმუმზე ნაკლებია');}
  if(filterEnabled('first'))f.first=$('filterFirst').value;
- if(filterEnabled('opening')){f.direction=$('filterDirection').value;f.window=integer('filterWindow',1,78);f.run=integer('filterRun',0,f.window);f.strong=integer('filterStrong',0,f.run);f.body=num('filterBody',0,100);f.minDirectional=integer('filterCount',0,f.window);}
- if(filterEnabled('ema')){f.emaSide=$('filterEmaSide').value;f.emaRun=integer('filterEmaRun',1,78);f.emaFrom=$('filterEmaFrom').value;}
- if(filterEnabled('extreme')){f.extreme=$('filterExtreme').value;f.extremeWindow=integer('filterExtremeWindow',1,78);}
- if(filterEnabled('or')){f.orEnabled=true;f.orBars=integer('filterORBars',1,78);f.adrDays=integer('filterADRDays',1,60);f.orMax=num('filterORMax',0,1000);}
+ if(filterEnabled('opening')){f.direction=$('filterDirection').value;f.window=integer('filterWindow',1,81);f.run=integer('filterRun',0,f.window);f.strong=integer('filterStrong',0,f.run);f.body=num('filterBody',0,100);f.minDirectional=integer('filterCount',0,f.window);}
+ if(filterEnabled('ema')){f.emaSide=$('filterEmaSide').value;f.emaRun=integer('filterEmaRun',1,81);f.emaFrom=$('filterEmaFrom').value;}
+ if(filterEnabled('extreme')){f.extreme=$('filterExtreme').value;f.extremeWindow=integer('filterExtremeWindow',1,81);}
+ if(filterEnabled('or')){f.orEnabled=true;f.orBars=integer('filterORBars',1,81);f.adrDays=integer('filterADRDays',1,60);f.orMax=num('filterORMax',0,1000);}
  return f;
 }
 let statsRequest=0;
@@ -681,7 +683,7 @@ function renderResearchStats(data){
  if(!researchMode||data.date!==$('date').value||data.id!==statsRequest)return;
  const root=$('researchStatsContent');root.replaceChildren();
  const fmt=x=>Number.isFinite(x)?x.toFixed(2):'—';
- for(const [label,value] of [['Opening range',fmt(data.stats?.range)+' pts'],['ADR',fmt(data.stats?.adr)+' pts'],['OR / ADR',data.stats?fmt(data.stats.ratio)+'%':'—'],['Opening gap',fmt(data.gap)+' pts'],['Day range',fmt(data.dayRange)+' pts'],['Day / ADR',data.stats&&Number.isFinite(data.dayRange)?fmt(data.dayRange/data.stats.adr*100)+'%':'—']]){
+ for(const [label,value] of [['Opening range',fmt(data.stats?.range)+' pts'],['ADR',fmt(data.stats?.adr)+' pts'],['OR / ADR',data.stats?fmt(data.stats.ratio)+'%':'—'],['Opening gap',fmt(data.gap)+' pts · '+fmt(data.gapPct)+'%'],['Day range',fmt(data.dayRange)+' pts'],['Day / ADR',data.stats&&Number.isFinite(data.dayRange)?fmt(data.dayRange/data.stats.adr*100)+'%':'—']]){
   const box=document.createElement('div'),small=document.createElement('small'),b=document.createElement('strong');small.textContent=label;b.textContent=value;box.append(small,b);root.append(box);
  }
  if(data.error)root.textContent=data.error;
@@ -700,7 +702,7 @@ function receiveDayFilter(data){
 function setupResearch(){
  for(const id of filterGroups)$('enable-'+id).onchange=syncFilterUI;
  syncFilterUI();
- $('researchSummary').onclick=()=>{if(!researchMode||$('workspace').inert)return;const n=Number($('filterORBars').value),k=Number($('filterADRDays').value);$('researchStatsContent').textContent='იტვირთება…';$('researchStatsDialog').showModal();worker.postMessage({researchStats:true,id:++statsRequest,date:$('date').value,orBars:Number.isInteger(n)&&n>=1&&n<=78?n:18,adrDays:Number.isInteger(k)&&k>=1&&k<=60?k:8})};
+ $('researchSummary').onclick=()=>{if(!researchMode||$('workspace').inert)return;const n=Number($('filterORBars').value),k=Number($('filterADRDays').value);$('researchStatsContent').textContent='იტვირთება…';$('researchStatsDialog').showModal();worker.postMessage({researchStats:true,id:++statsRequest,date:$('date').value,rthEnd:replayRthEnd(),orBars:Number.isInteger(n)&&n>=1&&n<=(replayRthEnd()-570)/5?n:18,adrDays:Number.isInteger(k)&&k>=1&&k<=60?k:8})};
  $('researchStatsClose').onclick=()=>$('researchStatsDialog').close();
  $('filterDays').onclick=()=>{if(visual)return;syncFilterUI();$('filterDialog').showModal()};
  $('filterClose').onclick=()=>$('filterDialog').close();

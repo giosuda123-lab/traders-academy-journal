@@ -282,22 +282,23 @@ function processMinute(state,[time,open,high,low,close]){
 }
 function weekMonday(date){const t=Date.parse(date),d=new Date(t).getUTCDay();return new Date(t-((d+6)%7)*86400000).toISOString().slice(0,10)}
 function priceRange(items,high=1,low=2){if(!items.length)return null;let hi=-Infinity,lo=Infinity;for(const x of items){hi=Math.max(hi,x[high]);lo=Math.min(lo,x[low])}return {high:hi,low:lo,range:hi-lo}}
-function chartDayContext(d){return d?{priorRanges:d.priorRanges,prevHigh:d.prevHigh,prevLow:d.prevLow,prevClose:d.prevClose,week:d.week}:null}
-function buildDayIndex(days){
+function chartDayContext(d){return d?{rthEnd:d.rthEnd,priorRanges:d.priorRanges,prevHigh:d.prevHigh,prevLow:d.prevLow,prevClose:d.prevClose,week:d.week}:null}
+function buildDayIndex(days,rthEnd=975){
+ const expected=(rthEnd-570)/5;
  const out={};let prev=null,ema=null,warm=0;const priorRanges=[],weeks=new Map();
  for(const date of Object.keys(days).sort()){
-  const rows=days[date].filter(r=>r[0]>=570&&r[0]<960);
+  const rows=days[date].filter(r=>r[0]>=570&&r[0]<rthEnd);
   if(!rows.length)continue;
   const bars=barsFor(rows,5),seed=ema,ready=warm>=20;
   for(const b of bars){
    b.complete=b.rows.length===5&&b.rows.every((r,i)=>r[0]===b.t+i);
    if(b.complete){ema=ema===null?b.c:ema+(b.c-ema)*2/21;warm++;b.ema20=ema;b.emaReady=warm>=20;}
   }
-  const full=bars.length===78&&bars.every((b,i)=>b.complete&&b.t===570+i*5);
+  const full=bars.length===expected&&bars.every((b,i)=>b.complete&&b.t===570+i*5);
   const open=bars[0]?.t===570&&rows[0][0]===570?bars[0].o:null;
   const gap=prev&&prev.full&&open!==null?open-prev.close:null;
   const week=weekMonday(date),previousWeek=new Date(Date.parse(week)-7*86400000).toISOString().slice(0,10);
-  out[date]={date,bars,seed,ready,full,open,gap,priorRanges:priorRanges.slice(),prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null,prevClose:prev?.full?prev.close:null,week:weeks.get(previousWeek)?{...weeks.get(previousWeek)}:null};
+  out[date]={date,rthEnd,bars,seed,ready,full,open,gap,gapPct:gap!==null&&prev.close>0?100*gap/prev.close:null,priorRanges:priorRanges.slice(),prevHigh:prev?.full?prev.high:null,prevLow:prev?.full?prev.low:null,prevClose:prev?.full?prev.close:null,week:weeks.get(previousWeek)?{...weeks.get(previousWeek)}:null};
   prev={full,close:bars.at(-1).c,high:Math.max(...bars.map(b=>b.h)),low:Math.min(...bars.map(b=>b.l))};
   if(full){priorRanges.push(prev.high-prev.low);if(priorRanges.length>60)priorRanges.shift();const w=weeks.get(week);weeks.set(week,{high:Math.max(w?.high??-Infinity,prev.high),low:Math.min(w?.low??Infinity,prev.low),sessions:(w?.sessions||0)+1});}
  }
@@ -318,8 +319,11 @@ function matchDay(d,f){
   const highEarly=b.findIndex(x=>x.h===hi)<f.extremeWindow,lowEarly=b.findIndex(x=>x.l===lo)<f.extremeWindow;
   if(f.extreme==='high'&&!highEarly||f.extreme==='low'&&!lowEarly||f.extreme==='either'&&!highEarly&&!lowEarly)return false;
  }
- if(f.gap!=='any'){
-  if(d.gap===null)return false;
+ if(f.gapEnabled||f.gap&&f.gap!=='any'){
+  if(!Number.isFinite(d.gap))return false;
+  const minPct=f.minGapPct??0,maxPct=f.maxGapPct??null;
+  if(minPct>0||maxPct!==null){if(!Number.isFinite(d.gapPct)||Math.abs(d.gapPct)+1e-9<minPct||maxPct!==null&&Math.abs(d.gapPct)>maxPct+1e-9)return false;}
+  if((!f.gap||f.gap==='any')&&Math.abs(d.gap)<(f.minGap??0))return false;
   if(f.gap==='up'&&!(d.gap>0&&d.gap>=f.minGap))return false;
   if(f.gap==='down'&&!(d.gap<0&&-d.gap>=f.minGap))return false;
   if(f.gap==='aboveHigh'&&!(d.open>d.prevHigh&&d.open-d.prevHigh>=f.minGap))return false;
@@ -358,7 +362,8 @@ function matchDay(d,f){
  return true;
 }
 function liveSessionStudy(rows,cutoff,meta,seed,settings){
- const seen=rows.filter(r=>r[0]<=cutoff),rth=seen.filter(r=>r[0]>=570&&r[0]<960),overnight=cutoff>=570?priceRange(seen.filter(r=>r[0]>=-360&&r[0]<570),2,3):null;
+ const rthEnd=meta?.rthEnd??975,expected=(rthEnd-570)/5;
+ const seen=rows.filter(r=>r[0]<=cutoff),rth=seen.filter(r=>r[0]>=570&&r[0]<rthEnd),overnight=cutoff>=570?priceRange(seen.filter(r=>r[0]>=-360&&r[0]<570),2,3):null;
  const current=priceRange(rth,2,3),open=rth[0]?.[0]===570?rth[0][1]:null;
  const hist=meta?.priorRanges?.slice(-settings.adrDays)||[],adr=hist.length===settings.adrDays?hist.reduce((s,n)=>s+n,0)/hist.length:null;
  const bars=barsFor(rth,5),complete=bars.filter(b=>b.rows.length===5&&b.rows.every((r,i)=>r[0]===b.t+i));
@@ -373,7 +378,7 @@ function liveSessionStudy(rows,cutoff,meta,seed,settings){
  }
  const opening=bars.slice(0,settings.orBars),or=opening.length===settings.orBars&&opening.every((b,i)=>b.t===570+i*5&&b.rows.length===5&&b.rows.every((r,j)=>r[0]===b.t+j))?{high:Math.max(...opening.map(b=>b.h)),low:Math.min(...opening.map(b=>b.l))}:null;
  if(or)or.range=or.high-or.low;
- return {current,open,adr:adr>0?adr:null,overnight,or,complete:complete.length,bull,bear,strongBull,strongBear,above,below,emaReady:seed!=null,gap:open!=null&&Number.isFinite(meta?.prevClose)?open-meta.prevClose:null,elapsed:cutoff>=570?Math.min(78,Math.floor((Math.min(cutoff,959)-570)/5)+1):0};
+ return {current,open,adr:adr>0?adr:null,overnight,or,complete:complete.length,bull,bear,strongBull,strongBear,above,below,emaReady:seed!=null,gap:open!=null&&Number.isFinite(meta?.prevClose)?open-meta.prevClose:null,gapPct:open!=null&&Number.isFinite(meta?.prevClose)&&meta.prevClose>0?100*(open-meta.prevClose)/meta.prevClose:null,expected,elapsed:cutoff>=570?Math.min(expected,Math.floor((Math.min(cutoff,rthEnd-1)-570)/5)+1):0};
 }
 function studyPriceLevels(meta,s,settings){
  const out=[],add=(id,label,price,color,minute)=>{if(settings.levels[id]&&Number.isFinite(price))out.push({label,price,color,minute})};
@@ -392,29 +397,34 @@ function studyBarInfo(b,previous,prior,ema,adr){
  return {range,body,bodyPct:range>0?100*body/range:null,upper:b.h-Math.max(b.o,b.c),lower:Math.min(b.o,b.c)-b.l,overlap:previous&&range>0?100*Math.max(0,Math.min(b.h,previous.h)-Math.max(b.l,previous.l))/range:null,emaDistance:Number.isFinite(ema)?b.c-ema:null,adrPct:adr>0?100*range/adr:null,avgPct:avg>0?100*range/avg:null,direction:b.c>b.o?'Bull':b.c<b.o?'Bear':'Doji'};
 }
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
-  let days,dayIndex;
+  let days,dayIndex,legacyDayIndex;
+  const indexFor=end=>end===960?(legacyDayIndex??=buildDayIndex(days,960)):dayIndex;
+  const sendDay=(date,end)=>{const d=indexFor(end)[date];return self.postMessage({date,rows:days[date],emaSeed:d?.seed??null,chartContext:chartDayContext(d)});};
   self.onmessage=async ({data})=>{
     try {
-      if (typeof data==='string') return self.postMessage({date:data,rows:days[data],emaSeed:dayIndex[data]?.seed??null,chartContext:chartDayContext(dayIndex[data])});
-      if(data.researchStats){const d=dayIndex[data.date];return self.postMessage({researchStats:true,id:data.id,date:data.date,stats:openingRangeStats(d,data.orBars,data.adrDays),gap:d?.gap??null,dayRange:d?.full?Math.max(...d.bars.map(b=>b.h))-Math.min(...d.bars.map(b=>b.l)):null});}
+      if(typeof data==='string')return sendDay(data,975);
+      if(data.day)return sendDay(data.day,data.rthEnd);
+      if(data.researchStats){const d=indexFor(data.rthEnd)[data.date];return self.postMessage({researchStats:true,id:data.id,date:data.date,stats:openingRangeStats(d,data.orBars,data.adrDays),gap:d?.gap??null,gapPct:d?.gapPct??null,dayRange:d?.full?Math.max(...d.bars.map(b=>b.h))-Math.min(...d.bars.map(b=>b.l)):null});}
       if(data.screener){const matches=Object.values(dayIndex).filter(d=>matchDay(d,data.filters)).map(d=>d.date);return self.postMessage({screener:true,id:data.id,matches,total:Object.keys(dayIndex).length});}
       if(data.futureHistory){
+        const endMinute=data.rthEnd===960?960:975,index=indexFor(endMinute);
         const dates=Object.keys(days),start=dates.indexOf(data.after)+1,finish=Math.min(dates.length,start+12),future=[];
         for(const date of dates.slice(start,finish)){
-          const rows=days[date].filter(([m])=>m>=570&&m<960);
-          const indexed=data.frame===5?dayIndex[date]?.bars:null;
+          const rows=days[date].filter(([m])=>m>=570&&m<endMinute);
+          const indexed=data.frame===5?index[date]?.bars:null;
           for(const {t,o,h,l,c,v,ema20} of indexed||barsFor(rows,data.frame))future.push({date,t,o,h,l,c,v,ema20});
         }
         return self.postMessage({futureHistory:future,after:finish<dates.length?dates[finish-1]:null,version:data.version});
       }
       if (data.history) {
+        const endMinute=data.rthEnd===960?960:975,index=indexFor(endMinute);
         const dates=Object.keys(days);
         const end=dates.indexOf(data.before);
         const from=Math.max(0,end-12);
         const history=[];
         for(const date of dates.slice(from,end)){
-          const rows=data.session==='ETH'?days[date]:days[date].filter(([m])=>m>=570&&m<960);
-          const indexed=data.session==='RTH'&&data.frame===5?dayIndex[date]?.bars:null;
+          const rows=data.session==='ETH'?days[date]:days[date].filter(([m])=>m>=570&&m<endMinute);
+          const indexed=data.session==='RTH'&&data.frame===5?index[date]?.bars:null;
           for(const {t,o,h,l,c,v,ema20} of indexed||barsFor(rows,data.frame))history.push({date,t,o,h,l,c,v,ema20});
         }
         return self.postMessage({history,before:from?dates[from]:null,version:data.version});
@@ -424,9 +434,9 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
       const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
       if(sha!==data.expectedSha)throw Error('ისტორიული მონაცემების SHA-256 არ ემთხვევა');
       const parsed=parseES(new TextDecoder().decode(bytes));
-      days=parsed.days;dayIndex=buildDayIndex(days);
+      days=parsed.days;legacyDayIndex=null;dayIndex=buildDayIndex(days,975);
       const dates=Object.keys(days);
-      self.postMessage({attempt:data.attempt,dates,rthDates:dates.filter(d=>days[d].some(r=>r[0]>=570&&r[0]<960)),duplicates:parsed.duplicates});
+      self.postMessage({attempt:data.attempt,dates,rthDates:dates.filter(d=>days[d].some(r=>r[0]>=570&&r[0]<975)),duplicates:parsed.duplicates});
     }
     catch(error) { self.postMessage({error:error.message,attempt:data?.attempt,screener:data?.screener,researchStats:data?.researchStats,id:data?.id}); }
   };
