@@ -53,6 +53,7 @@
     previous.media.remove();
     previous.closeButton.remove();
     previous.facade.hidden = false;
+    previous.facade.style.display = '';
     if (restoreFocus && previous.facade.isConnected) previous.facade.focus();
   }
   function render(host, t, options = {}) {
@@ -104,6 +105,7 @@
         media.addEventListener('ended',()=>{if(active?.media===media)close(false);});
       }
       facade.hidden = true;
+      facade.style.display = 'none';
       host.append(media,closeButton);
       active = {media,facade,closeButton};
       // Explicit user gesture, never an autoplay attribute. Native controls remain available.
