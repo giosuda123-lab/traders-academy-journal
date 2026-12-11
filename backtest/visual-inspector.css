@@ -97,3 +97,5 @@ html[data-visual="inspect"] #workspace:not(.mobile-workspace) article{grid-colum
 html[data-visual-sub="yes"] #workspace:not(.mobile-workspace) article{grid-column:1/-1}
 html[data-visual="inspect"] #visualSide{flex-wrap:nowrap}
 @media(max-height:600px){html[data-visual="inspect"] #visualSummaryExpand{min-height:20px;height:20px;padding:0 6px}}
+
+#visualRejectDialog{width:min(680px,95vw);max-height:85dvh}#visualRejectList{max-height:54dvh;overflow:auto;display:grid;gap:4px}#visualRejectList button{text-align:left;white-space:normal;line-height:1.4;font-size:12px;padding:7px}#visualRejectSearch{width:100%;margin:6px 0}#visualRejectDialog label{display:grid;gap:4px}#visualHover{overflow:hidden;line-height:1.3}
