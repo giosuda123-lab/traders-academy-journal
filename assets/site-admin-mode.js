@@ -11,7 +11,7 @@ let publicTextsPromise=null,publicTextsLoaded=false,authCheck=null,checkedToken=
 const isCourse=location.pathname.startsWith('/learn/');
 const isJournal=location.pathname.startsWith('/journal/');
 const isAdminPage=location.pathname.startsWith('/admin/');
-const excluded=/\/(account|login)(\/|\.html|$)/;
+const excluded=/\/(account|login|forum)(\/|\.html|$)/;
 const state={edits:new Map(),elements:new Map(),saveQueue:Promise.resolve()};
 const getDb=()=>db||(db=(window.TA?.sb||window.TAInlineDb||window.supabase.createClient(DB_URL,DB_KEY)));
 const pathKey=()=>location.pathname.replace(/\/$/,'/index.html');
