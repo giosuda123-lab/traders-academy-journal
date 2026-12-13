@@ -488,7 +488,7 @@ window.TA = (function(){
 /* Admin toolbar is available from any page that loads the common site script.
  * The actual edit permission is always verified server-side through RLS. */
 (function mountAdminModeScript(){
-  if(document.querySelector('script[data-ta-inline-admin-script]'))return;
+  if(/^\/forum(?:\/|$)/.test(location.pathname)||document.querySelector('script[data-ta-inline-admin-script]'))return;
   const script=document.createElement('script');
   script.src='/assets/site-admin-mode.js?v=forum-1';
   script.defer=true;
