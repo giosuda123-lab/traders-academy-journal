@@ -166,7 +166,7 @@ do $$ declare t text; begin
  execute format('revoke all on public.%I from public,anon,authenticated',t);
  execute format('grant select on public.%I to authenticated',t);
  end loop; end $$;
-grant select on public.forum_categories,public.forum_topics,public.forum_posts,public.forum_attachments to anon;
+grant select on public.forum_categories,public.forum_topics,public.forum_posts to anon;
 create policy category_read on public.forum_categories for select using (ta_forum_private.can_category(id) or (creator_id=auth.uid() and status='pending'));
 create policy role_read on public.forum_roles for select to authenticated using (user_id=auth.uid() or ta_forum_private.role()='admin');
 create policy settings_read on public.forum_settings for select to authenticated using (true);
@@ -179,9 +179,12 @@ create policy notification_read on public.forum_notifications for select to auth
 create policy reports_read on public.forum_reports for select to authenticated using(ta_forum_private.staff() or (reporter_id=auth.uid() and ta_forum_private.can_topic(topic_id)));
 create policy audit_read on public.forum_moderation_logs for select to authenticated using(ta_forum_private.role()='admin');
 create policy restrictions_read on public.forum_restrictions for select to authenticated using(user_id=auth.uid() or ta_forum_private.role()='admin');
-create policy attachment_read on public.forum_attachments for select using(ta_forum_private.can_topic(topic_id));
+create policy attachment_read on public.forum_attachments for select to authenticated using(ta_forum_private.can_topic(topic_id));
  
 create function public.forum_me() returns text language sql stable security invoker set search_path='' as $$ select ta_forum_private.role() $$;
+create function public.forum_curriculum() returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('modules',coalesce((select jsonb_agg(jsonb_build_object('id',id,'course_id',course_id,'title',title,'sort_order',sort_order) order by sort_order,id) from public.course_modules where ta_forum_private.can_course(course_id)),'[]'::jsonb),'lessons',coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'module_id',l.module_id,'title',l.title,'duration_seconds',l.duration_seconds,'sort_order',l.sort_order) order by l.sort_order,l.id) from public.course_lessons l join public.course_modules m on m.id=l.module_id where ta_forum_private.can_course(m.course_id)),'[]'::jsonb))
+$$;
 create function public.forum_create_topic(p_category uuid,p_lesson uuid,p_module uuid,p_title text,p_body text,p_kind text,p_seconds integer default null,p_context jsonb default '{}')
 returns uuid language plpgsql security definer set search_path='' as $$
 declare tid uuid;
@@ -190,7 +193,7 @@ begin
  if num_nonnulls(p_category,p_lesson,p_module)<>1 or not ta_forum_private.can_location(p_category,p_lesson,p_module)
  or (p_category is not null and not exists(select 1 from public.forum_categories where id=p_category and status='active')) then raise exception 'Forum access denied' using errcode='42501';end if;
  if p_seconds is not null and (p_lesson is null or exists(select 1 from public.course_lessons where id=p_lesson and duration_seconds>0 and p_seconds>duration_seconds)) then raise exception 'Invalid video time';end if;
- if p_category is not null and exists(select 1 from public.forum_categories where id=p_category and slug like 'official-%') and not ta_forum_private.staff() then raise exception 'Staff only';end if;
+ if p_category is not null and exists(select 1 from public.forum_categories where id=p_category and (slug='official' or slug like 'official-%')) and not ta_forum_private.staff() then raise exception 'Staff only';end if;
  insert into public.forum_topics(category_id,lesson_id,module_id,author_id,author_name,author_role,title,body,kind,video_seconds,chart_context)
  values(p_category,p_lesson,p_module,auth.uid(),ta_forum_private.name(),ta_forum_private.role(),btrim(p_title),btrim(p_body),p_kind,p_seconds,coalesce(p_context,'{}')) returning id into tid;
  return tid;
@@ -255,7 +258,7 @@ declare cid uuid; cfg public.forum_settings; parent public.forum_categories;
 begin select * into cfg from public.forum_settings where singleton;
  perform ta_forum_private.rate('category',cfg.category_daily_limit,interval '1 day');
  select * into parent from public.forum_categories where id=p_parent and status='active';
- if not found or not ta_forum_private.can_category(p_parent) or not ta_forum_private.can_course('price-action-preview') or parent.slug like 'official-%' then raise exception 'Access denied';end if;
+ if not found or not ta_forum_private.can_category(p_parent) or not ta_forum_private.can_course('price-action-preview') or parent.slug='official' or parent.slug like 'official-%' then raise exception 'Access denied';end if;
  insert into public.forum_categories(parent_id,slug,title,description,icon,access_mode,course_id,status,student_created,creator_id)
  values(p_parent,'student-'||gen_random_uuid()::text,btrim(p_title),coalesce(p_description,''),p_icon,'course','price-action-preview',case when cfg.approval_required then 'pending' else 'active' end,true,auth.uid()) returning id into cid;return cid;
 end $$;
@@ -277,6 +280,7 @@ begin perform ta_forum_private.writer();
  if not exists(select 1 from public.forum_posts where id=p_post and topic_id=p_topic and not hidden) then raise exception 'Invalid answer';end if;
  if p_value then update public.forum_posts set helpful=false where topic_id=p_topic;end if;
  update public.forum_posts set helpful=p_value where id=p_post and topic_id=p_topic;
+ if p_value then insert into public.forum_notifications(user_id,topic_id,kind) select author_id,p_topic,'helpful' from public.forum_posts where id=p_post and author_id is not null and author_id<>auth.uid();end if;
  when 'official' then
  if ta_forum_private.role() not in ('admin','instructor') then raise exception 'Instructor only';end if;
  update public.forum_posts set official=p_value where id=p_post and topic_id=p_topic and author_id=auth.uid() and not hidden;
@@ -330,12 +334,12 @@ returns setof public.forum_topics language sql stable security invoker set searc
  and (btrim(p_query)='' or to_tsvector('simple',t.title||' '||t.body) @@ websearch_to_tsquery('simple',left(p_query,200))
  or lower(t.author_name) like '%'||lower(left(p_query,200))||'%' or exists(select 1 from public.forum_posts p where p.topic_id=t.id and not p.hidden and (to_tsvector('simple',p.body) @@ websearch_to_tsquery('simple',left(p_query,200)) or lower(p.author_name) like '%'||lower(left(p_query,200))||'%'))
  or exists(select 1 from public.forum_categories c where c.id=t.category_id and lower(c.title) like '%'||lower(left(p_query,200))||'%')
- or exists(select 1 from public.course_lessons l where l.id=t.lesson_id and lower(l.title) like '%'||lower(left(p_query,200))||'%'))
+ or exists(select 1 from public.course_lessons l where l.id=t.lesson_id and lower(l.title) like '%'||lower(left(p_query,200))||'%') or exists(select 1 from public.course_modules m where m.id=t.module_id and lower(m.title) like '%'||lower(left(p_query,200))||'%'))
  order by t.pinned desc,case when p_view='popular' then t.reply_count else 0 end desc,t.updated_at desc,t.id desc limit 20 offset greatest(0,least(p_page,500))*20
 $$;
 -- Guests use a separate minimal query to avoid permissions on private tables in forum_list.
-create function public.forum_public_list(p_query text default '',p_page integer default 0) returns setof public.forum_topics language sql stable security invoker set search_path='' as $$
- select t.* from public.forum_topics t where not hidden and (btrim(p_query)='' or to_tsvector('simple',title||' '||body) @@ websearch_to_tsquery('simple',left(p_query,200))) order by pinned desc,updated_at desc,id desc limit 20 offset greatest(0,least(p_page,500))*20
+create function public.forum_public_list(p_query text default '',p_page integer default 0,p_category uuid default null) returns setof public.forum_topics language sql stable security invoker set search_path='' as $$
+ select t.* from public.forum_topics t where not hidden and (p_category is null or t.category_id=p_category or t.category_id in(select id from public.forum_categories where parent_id=p_category)) and (btrim(p_query)='' or to_tsvector('simple',title||' '||body) @@ websearch_to_tsquery('simple',left(p_query,200))) order by pinned desc,updated_at desc,id desc limit 20 offset greatest(0,least(p_page,500))*20
 $$;
 
 -- Image-only private bucket; uploads require one-time reservation per topic. No public URLs.
@@ -346,6 +350,7 @@ create function public.forum_reserve_image(p_topic uuid,p_ext text) returns text
 declare path text;
 begin perform ta_forum_private.rate('image',20,interval '1 hour');
  if p_ext not in ('webp','jpg','png') or not ta_forum_private.can_topic(p_topic) or not exists(select 1 from public.forum_topics where id=p_topic and author_id=auth.uid() and not locked and not hidden) then raise exception 'Upload denied';end if;
+ perform 1 from public.forum_topics where id=p_topic for update;
  if (select count(*) from public.forum_attachments where topic_id=p_topic)>=12 then raise exception 'Image limit';end if;
  path=p_topic::text||'/'||auth.uid()::text||'/'||gen_random_uuid()::text||'.'||p_ext;
  insert into public.forum_attachments(topic_id,uploader_id,object_path) values(p_topic,auth.uid(),path);return path;
