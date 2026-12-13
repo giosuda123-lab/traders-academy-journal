@@ -77,3 +77,5 @@
 
 .fm [hidden],.fm-lesson [hidden]{display:none!important}
 .fm .fm-form label:has(input[type=checkbox]){display:flex;align-items:center}
+
+.fm-table-scroll{max-width:100%;overflow:auto;margin:10px 0}.fm-table-scroll table{border-collapse:collapse;width:100%;min-width:260px;font-size:12px}.fm-table-scroll td,.fm-table-scroll th{border:1px solid var(--fm-line);padding:8px;text-align:left}.fm-table-scroll th{background:var(--panel2)}
