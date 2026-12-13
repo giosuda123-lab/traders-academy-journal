@@ -65,3 +65,10 @@
 @media(max-width:880px){.tj #tj-sidebar{position:fixed;height:100dvh;align-self:auto}.tj #tj-topbar{position:sticky;top:0}.tj #tj-body{padding:16px 12px 28px}.tj .jt-tabs button{flex:1 1 125px}.tj .jt-toolbar button,.tj .jt-tabs button,.tj .jt-trade{min-height:44px}.tj .jt-heading{align-items:flex-start}}
 @media(max-width:420px){.tj .jt-stats,.tj .jt-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tj .jt-stat{padding:12px}.tj .jt-score{grid-template-columns:1fr}.tj .jt-box{padding:13px}.tj #tj-drawer{padding:16px}.tj .jt-heading .tj-btn{width:100%}}
 @media(prefers-reduced-motion:reduce){.tj *{scroll-behavior:auto!important}}
+
+.tj .jt-checks{display:grid;gap:8px;margin-bottom:12px}
+.tj .jt-checks label{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--jt-line);border-radius:8px;font-size:13px;color:var(--tj-text);cursor:pointer}
+.tj .jt-checks input[type=checkbox]{width:18px;height:18px;min-height:18px;accent-color:var(--tj-accent);flex:none}
+.tj .jt-checks label:has(input:checked){border-color:var(--tj-accent-soft);background:#e6b94d09}
+.tj .jt-price-ladder{display:block;width:100%;height:auto;max-height:170px;margin:12px 0}
+.tj #tj-drawer .jt-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))}
