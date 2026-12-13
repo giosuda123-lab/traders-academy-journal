@@ -19,7 +19,7 @@ function busy(btn,fn){return async e=>{if(btn.disabled)return;btn.disabled=true;
 function bind(host,selector,fn){host.querySelectorAll(selector).forEach(b=>b.addEventListener('click',safe(()=>fn(b))))}
 function openDialog(title,html){dialog.innerHTML='<div class="fm-top"><h2>'+E(title)+'</h2>'+button('დახურვა','data-close')+'</div>'+html;dialog.querySelector('[data-close]').onclick=()=>dialog.close();if(!dialog.open)dialog.showModal();return dialog}
 function clearLocation(){state.category=state.lesson=state.module=state.topic=null;state.page=0;state.postPage=0}
-function changeView(view){clearLocation();state.view=view;state.author=null;state.query='';state.kind=state.instrument=state.frame=state.from='';history.replaceState(null,'','/forum/');nav();render()}
+function changeView(view){clearLocation();state.view=view;state.author=null;state.query='';state.kind=state.instrument=state.frame=state.from='';history.replaceState(null,'','/forum/?view='+encodeURIComponent(view));nav();render()}
 function locationView(kind,id){clearLocation();state.view='latest';state[kind]=id;state.query='';state.page=0;const q=new URLSearchParams({[kind]:id});history.replaceState(null,'','/forum/?'+q);nav();render()}
 function goTopic(id){if(!F.uuid(id))return;state.topic=id;state.postPage=0;history.pushState(null,'','/forum/?topic='+encodeURIComponent(id));render()}
 const icon=key=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+({latest:'<path d="M4 6h16M4 12h16M4 18h10"/>',categories:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',lessons:'<path d="M4 4h7v16H4zm9 0h7v16h-7z"/>',popular:'<path d="M3 18l6-7 4 3 8-10m-6 0h6v6"/>',unanswered:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 1-1 2-1 3m0 2h.01"/>',saved:'<path d="M6 3h12v18l-6-5-6 5z"/>',notifications:'<path d="M5 17h14l-2-3V8a5 5 0 0 0-10 0v6zm5 3h4"/>'}[key]||'<circle cx="12" cy="12" r="8"/><path d="M8 12h8"/>')+'</svg>';
@@ -34,13 +34,12 @@ function nav(){
 async function refreshUnread(){
  if(!state.user)return;
  const {count,error}=await TA.sb.from('forum_notifications').select('id',{count:'exact',head:true}).is('read_at',null);
- if(!error&&$('fm-unread'))$('fm-unread').textContent=count?'('+count+')':'';
+ if(!error){if($('fm-unread'))$('fm-unread').textContent=count?'('+count+')':'';if($('ta-forum-bell-count'))$('ta-forum-bell-count').textContent=count?String(count):'';}
 }
 async function loadCategories(){state.cats=await F.run(TA.sb.from('forum_categories').select('*').order('sort_order').order('title'))||[]}
 async function curriculum(){
  if(state.modules.length||!state.user)return;
- state.modules=await F.run(TA.sb.from('course_modules').select('id,course_id,title,sort_order').order('sort_order'))||[];
- if(state.modules.length)state.lessons=await F.run(TA.sb.from('course_lessons').select('id,module_id,title,duration_seconds,sort_order').in('module_id',state.modules.map(m=>m.id)).order('sort_order'))||[];
+ const data=await F.rpc('forum_curriculum');state.modules=data?.modules||[];state.lessons=data?.lessons||[];
 }
 async function list(view=state.view,page=state.page){
  if(!state.user){
@@ -128,7 +127,7 @@ async function thread(seq){
  let parent=null;const form=$('fm-reply-form');if(form){
  const input=form.elements.body;F.toolbar(input);
  bind(main,'[data-reply]',b=>{parent=b.dataset.reply;$('fm-parent-label').textContent='პასუხი კომენტარზე '+parent.slice(0,8);input.focus()});
- bind(main,'[data-quote]',b=>{const p=posts.find(x=>x.id===b.dataset.quote);parent=p.id;$('fm-parent-label').textContent='ციტირებული პასუხი';input.value+='\\n'+p.body.split(/\\r?\\n/).slice(0,12).map(x=>'> '+x).join('\\n')+'\\n\\n';input.focus()});
+ bind(main,'[data-quote]',b=>{const p=posts.find(x=>x.id===b.dataset.quote);parent=p.id;$('fm-parent-label').textContent='ციტირებული პასუხი';input.value+='\n'+p.body.split(/\r?\n/).slice(0,12).map(x=>'> '+x).join('\n')+'\n\n';input.focus()});
  form.onsubmit=e=>{e.preventDefault();const b=form.querySelector('button:last-child');busy(b,async()=>{await F.rpc('forum_reply',{p_topic:tid,p_body:input.value,p_parent:parent,p_official:Boolean(form.elements.official?.checked)});state.postPage=Math.floor(t.reply_count/20);state.sort='old';render();sidebar()})()};
  }
  $('fm-sort').onchange=e=>{state.sort=e.target.value;state.postPage=0;render()};
@@ -184,13 +183,13 @@ async function render(){
  try{if(state.topic)await thread(seq);else if(state.view==='categories')categories();else if(state.view==='lessons')await lessonsPage(seq);else if(state.view==='notifications')await notifications(seq);else if(state.view==='manage')await manage(seq);else await renderList(seq)}
  catch(e){if(seq===state.seq)main.innerHTML='<div class="fm-error">'+E(F.error(e))+'</div>'+button('თავიდან ცდა','data-retry');bind(main,'[data-retry]',()=>render())}
 }
-function readURL(){const q=new URLSearchParams(location.search);clearLocation();state.view='latest';for(const k of ['topic','category','lesson','module'])if(F.uuid(q.get(k))){state[k]=q.get(k);break}}
+function readURL(){const q=new URLSearchParams(location.search);clearLocation();state.view=['notifications','manage','lessons','categories'].includes(q.get('view'))?q.get('view'):'latest';for(const k of ['topic','category','lesson','module'])if(F.uuid(q.get(k))){state[k]=q.get(k);break}}
 async function init(){
  TA.mountNav('/forum/');TA.mountFooter();state.user=await TA.getUser();state.role=state.user?await F.rpc('forum_me'):'guest';
  await loadCategories();if(state.user)await curriculum();readURL();nav();$('fm-create').hidden=!state.user;$('fm-create').onclick=()=>compose();
  for(const side of ['left','right']){const b=$('fm-'+side+'-toggle');if(matchMedia('(max-width:980px)').matches){$('fm-shell').classList.add('fm-'+side+'-hidden');b.setAttribute('aria-pressed','true')}b.onclick=()=>{const h=$('fm-shell').classList.toggle('fm-'+side+'-hidden');b.setAttribute('aria-pressed',String(h))}}
  render();sidebar();
- if(state.user&&params.get('compose')==='1'){try{const raw=sessionStorage.getItem('ta-forum-share');sessionStorage.removeItem('ta-forum-share');if(raw)draftShare=JSON.parse(raw)}catch{};compose()}
+ if(state.user&&params.get('compose')==='1'){try{const raw=sessionStorage.getItem('ta-forum-share');sessionStorage.removeItem('ta-forum-share');if(raw){const share=JSON.parse(raw);if(share.owner===state.user.id)draftShare=share.draft}}catch{};compose()}
  const timer=setInterval(()=>{if(!document.hidden)refreshUnread().catch(()=>{})},60000);window.addEventListener('pagehide',()=>{clearInterval(timer);cleanupImages()},{once:true});
  TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
 }
