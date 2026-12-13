@@ -118,7 +118,7 @@
 .ta-premium main details>summary {transition:color var(--pm-fast);min-height:44px}
 .ta-premium main details[open]>summary {color:var(--accent)}
 .ta-premium main details[open]>p {animation:pm-menu 220ms var(--pm-ease)}
-@media(max-width:1060px){.ta-premium .nav-links a,.ta-premium .nav-account summary {min-height:44px;display:flex;align-items:center;white-space:normal}}
+@media(max-width:1240px){.ta-premium .nav-links a,.ta-premium .nav-account summary {min-height:44px;display:flex;align-items:center;white-space:normal}}
 @media(max-width:760px){
  .pm-hero-light,.pm-hero-grid,.pm-hero-chart {display:none}
  .ta-premium .hero-photo .hero-title h1 {font-size:29px!important}
