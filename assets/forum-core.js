@@ -3,7 +3,7 @@
 'use strict';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
-const kinds={question:'კითხვა',discussion:'დისკუსია',chart:'გრაფიკის ანალიზი',idea:'სავაჭრო იდეა',research:'კვლევა',journal:'სასწავლო დღიური',resource:'რესურსი',feedback:'გაუმჯობესების იდეა'};
+const kinds={question:'კითხვა',discussion:'დისკუსია',chart:'გრაფიკის ანალიზი',idea:'სავაჭრო იდეა',research:'კვლევა',journal:'სასწავლო დღიური',resource:'რესურსი',feedback:'გაუმჯობესების იდეა',poll:'გამოკითხვა'};
 const roles={admin:'ადმინისტრატორი',instructor:'ლექტორი',moderator:'მოდერატორი',student:'წევრი',guest:'სტუმარი'};
 const staff=r=>['admin','instructor','moderator'].includes(r);
 const error=e=>String(e?.message||e||'უცნობი შეცდომა').slice(0,500);
