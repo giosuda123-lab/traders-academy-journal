@@ -58,7 +58,7 @@ window.TA = (function(){
         <div class="nav-links" id="ta-nav-links">
           ${NAV_LINKS.map(([href, label]) => `<a href="${href}" ${activePath===href?'class="active" aria-current="page"':''}>${label}</a>`).join('')}
           <a href="/account.html" id="ta-login-link">შესვლა</a>
-          <a href="/forum/?view=notifications" id="ta-forum-bell" hidden aria-label="ფორუმის შეტყობინებები" title="ფორუმის შეტყობინებები"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 17h14l-2-3V8a5 5 0 0 0-10 0v6zm5 3h4"/></svg><span id="ta-forum-bell-count"></span></a>
+
           <details class="nav-account" id="ta-account-menu" hidden>
             <summary>ჩემი ანგარიში</summary>
             <div class="nav-account-items">
@@ -108,7 +108,7 @@ window.TA = (function(){
     sb.auth.onAuthStateChange((_event,session)=>{
       login.hidden=Boolean(session?.user);
       account.hidden=!login.hidden;
-      document.getElementById('ta-forum-bell').hidden=account.hidden;
+
       if(account.hidden)account.open=false;
     });
     document.addEventListener('click',e=>{if(!account.contains(e.target))account.open=false});
