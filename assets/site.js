@@ -43,6 +43,7 @@ window.TA = (function(){
     ['/about.html', 'აკადემია'],
     ['/course.html', 'კურსი'],
     ['/swing/', 'გახსნის სვინგ სეტაპები'],
+    ['/forum/', 'ფორუმი'],
     ['/blog/', 'სტატიები'],
     ['/referrals.html', 'რესურსები']
   ];
@@ -57,6 +58,7 @@ window.TA = (function(){
         <div class="nav-links" id="ta-nav-links">
           ${NAV_LINKS.map(([href, label]) => `<a href="${href}" ${activePath===href?'class="active" aria-current="page"':''}>${label}</a>`).join('')}
           <a href="/account.html" id="ta-login-link">შესვლა</a>
+          <a href="/forum/?view=notifications" id="ta-forum-bell" hidden aria-label="ფორუმის შეტყობინებები" title="ფორუმის შეტყობინებები"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 17h14l-2-3V8a5 5 0 0 0-10 0v6zm5 3h4"/></svg><span id="ta-forum-bell-count"></span></a>
           <details class="nav-account" id="ta-account-menu" hidden>
             <summary>ჩემი ანგარიში</summary>
             <div class="nav-account-items">
@@ -95,7 +97,7 @@ window.TA = (function(){
     burger.addEventListener('click', () => { links.classList.contains('open') ? closeMenu(true) : openMenu(); });
     links.querySelectorAll('a').forEach(a => a.addEventListener('click', () => closeMenu(false)));
     // desktop-ზე ეკრანის გაფართოებისას მენიუს "ღია" მდგომარეობა არ უნდა ჩამორჩეს
-    window.addEventListener('resize', () => { if (window.innerWidth > 1060) closeMenu(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 1240) closeMenu(false); });
 
     initCookieConsent();
     initAnalyticsClicks();
@@ -106,6 +108,7 @@ window.TA = (function(){
     sb.auth.onAuthStateChange((_event,session)=>{
       login.hidden=Boolean(session?.user);
       account.hidden=!login.hidden;
+      document.getElementById('ta-forum-bell').hidden=account.hidden;
       if(account.hidden)account.open=false;
     });
     document.addEventListener('click',e=>{if(!account.contains(e.target))account.open=false});
@@ -485,9 +488,9 @@ window.TA = (function(){
 /* Admin toolbar is available from any page that loads the common site script.
  * The actual edit permission is always verified server-side through RLS. */
 (function mountAdminModeScript(){
-  if(document.querySelector('script[data-ta-inline-admin-script]'))return;
+  if(/^\/forum(?:\/|$)/.test(location.pathname)||document.querySelector('script[data-ta-inline-admin-script]'))return;
   const script=document.createElement('script');
-  script.src='/assets/site-admin-mode.js?v=2';
+  script.src='/assets/site-admin-mode.js?v=forum-1';
   script.defer=true;
   script.dataset.taInlineAdminScript='true';
   document.head.appendChild(script);

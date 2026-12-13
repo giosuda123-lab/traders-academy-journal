@@ -14,11 +14,17 @@ function loadEarlier(){
 let revealCache=null,researchMode=false,allReplayDates=[],allRthDates=[],dayEmaSeed=null,filterRequest=0,filterActive=false;
 const labQuery=new URLSearchParams(location.search);
 const journalDate=labQuery.get('journalDate')||'';
-const labDate=labQuery.get('labDate')||journalDate,labTime=labQuery.get('labTime')||'';
+const forumDate=labQuery.get('forumDate')||'';
+const forumPreviewRequested=labQuery.has('forumDate')&&!journalDate&&!labQuery.has('labDate')&&!labQuery.has('visualRun');
+const forumFrame=labQuery.get('forumFrame'),forumSession=labQuery.get('forumSession'),forumSymbol=labQuery.get('forumSymbol');
+const forumBar=Number(labQuery.get('forumBar')),forumMinute=Number(labQuery.get('forumMinute'));
+const forumReferenceValid=/^\d{4}-\d{2}-\d{2}$/.test(forumDate)&&['1','5','10','15','30'].includes(forumFrame)&&['RTH','ETH'].includes(forumSession)&&['ES','MES'].includes(forumSymbol)&&/^\d+$/.test(labQuery.get('forumBar')||'')&&/^\d+$/.test(labQuery.get('forumMinute')||'')&&Number.isInteger(forumBar)&&forumBar>=1&&forumBar<=1440&&Number.isInteger(forumMinute)&&forumMinute>=0&&forumMinute<=1439;
+let forumInitialSeek=false;
+const labDate=labQuery.get('labDate')||journalDate||(forumPreviewRequested?forumDate:''),labTime=labQuery.get('labTime')||'';
 const journalPreviewRequested=Boolean(journalDate&&!labQuery.get('labDate'));
 let labPreview=false,labInitialSeek=false;
 // Preserve the original 78-bar Strategy Lab result session; ordinary Replay/Research uses 81 bars.
-function replayRthEnd(){return labPreview&&!journalPreviewRequested?960:975;}
+function replayRthEnd(){return labPreview&&!journalPreviewRequested&&!forumPreviewRequested?960:975;}
 function labMinute(value){const m=/^(\d{2}):(\d{2})$/.exec(value);if(!m||+m[1]>23||+m[2]>59)return null;return +m[1]*60+ +m[2];}
 
 function revealed(){
@@ -70,6 +76,14 @@ async function init(){
   await openSharedHistory();
 }
 $('historyRetry').onclick=()=>openSharedHistory(true);
+$('forumShare').onclick=()=>{
+ if(!userKey||!state||!bars.length||$('workspace').inert||$('workspace').hidden||visual){say('ფორუმზე გაზიარებისთვის გახსენი ჩვეულებრივი Replay ან Research.');return}
+ pause();
+ const draft={kind:researchMode?'research':'chart',title:(researchMode?'დღის კვლევა':'Replay-ის განხილვა')+' · ES · '+$('date').value,body:'',instrument:researchMode?'ES':$('symbol').value,date:$('date').value,timeframe:$('frame').value+'m',session:$('session').value};
+ if(!researchMode){const minute=bars[state.index]?.rows[state.minute]?.[0];if(!Number.isInteger(minute))return say('ბარი არ არის მზად');draft.bar=String(state.index+1);draft.minute=String(minute);draft.replay='1'}
+ if(!confirm('ფორუმის მონახაზში გადაიტანოს მხოლოდ ისტორიული დღის კონტექსტი'+(researchMode?'?':' და მიმდინარე ბარი?')+' პოზიციები, თანხები და პირადი ანოტაციები არ გადაიტანება. არაფერი გამოქვეყნდება დადასტურებამდე.'))return;
+ try{sessionStorage.setItem('ta-forum-share',JSON.stringify({owner:userKey.slice('replay:'.length),draft}));location.href='/forum/?compose=1';}catch(e){say('ფორუმის მონახაზის შექმნა ვერ მოხერხდა')}
+};
 worker.onerror=()=>historyFail('ისტორიის დამუშავების შეცდომა · განაახლე გვერდი');
 worker.onmessage=({data})=>{
   if(data.researchStats){renderResearchStats(data);return;}
@@ -90,13 +104,14 @@ worker.onmessage=({data})=>{
     $('date').replaceChildren(...data.dates.map(d=>new Option(d,d)));
     const saved=JSON.parse(localStorage.getItem(userKey)||'{}');
     labPreview=/^\d{4}-\d{2}-\d{2}$/.test(labDate)&&data.rthDates.includes(labDate);
-    labInitialSeek=labPreview&&!visual;
+    if(forumPreviewRequested){labPreview=forumReferenceValid&&(forumSession==='RTH'?data.rthDates:data.dates).includes(forumDate);if(!labPreview){historyFail('ფორუმის მითითებული Replay არ არის ხელმისაწვდომი.');return;}forumInitialSeek=true;}
+    labInitialSeek=labPreview&&!visual&&!forumPreviewRequested;
     if(journalPreviewRequested&&!labPreview&&!visual){historyFail('ჟურნალის თარიღზე ES-ის RTH ისტორია არ მოიძებნა. გახსენით ჩვეულებრივი Replay.');return;}
     if(visual){if(!data.rthDates.includes(visual.initialDate)){say('Visual Backtest: historical date unavailable');return}labPreview=true;researchMode=visual.mode==='inspect';$('researchMode').value=researchMode?'research':'replay';document.documentElement.dataset.research=researchMode?'yes':'no';}
     $('date').value=visual?visual.initialDate:labPreview?labDate:data.dates.includes(saved.date)?saved.date:data.dates.find(d=>data.rthDates.includes(d))||data.dates[0];
-    $('session').value=labPreview?'RTH':saved.session||'RTH';
-    $('frame').value=visual?(visual.sub?'1':['1','5','10','15','30'].includes(String(visual.run.params.frame))?String(visual.run.params.frame):'5'):labPreview?'5':saved.frame||'5';
-    if(labPreview){$('labPreviewNotice').hidden=false;if(journalPreviewRequested)$('labPreviewNotice').textContent='Trade Journal · იზოლირებული დღის Replay';$('seekTime').value=labMinute(labTime)!==null?labTime:'09:30';}
+    $('session').value=forumPreviewRequested?forumSession:labPreview?'RTH':saved.session||'RTH';
+    $('frame').value=visual?(visual.sub?'1':['1','5','10','15','30'].includes(String(visual.run.params.frame))?String(visual.run.params.frame):'5'):forumPreviewRequested?forumFrame:labPreview?'5':saved.frame||'5';
+    if(labPreview){$('labPreviewNotice').hidden=false;if(journalPreviewRequested)$('labPreviewNotice').textContent='Trade Journal · იზოლირებული დღის Replay';if(forumPreviewRequested)$('labPreviewNotice').textContent='Forum · იზოლირებული Replay';$('seekTime').value=labMinute(labTime)!==null?labTime:'09:30';}
     if(visual){$('labPreviewNotice').textContent='Python Visual Backtest · isolated';$('session').value='RTH';}
 
     historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
@@ -139,10 +154,11 @@ function openSession(){
   const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<replayRthEnd());
   bars=barsFor(active,+frame);
   const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
-  key=prefix+(visual?':visual:'+visual.id+':'+visual.mode+':'+(visual.sub?'sub':'main')+':'+(visual.mode==='inspect'?'all':visual.selected?.id||'day'):labPreview?(journalPreviewRequested?':journal-preview':':strategy-lab-preview'):'')+(researchMode?':research-v1':':timeline-v1');
+  key=prefix+(visual?':visual:'+visual.id+':'+visual.mode+':'+(visual.sub?'sub':'main')+':'+(visual.mode==='inspect'?'all':visual.selected?.id||'day'):labPreview?(forumPreviewRequested?':forum-preview:'+forumFrame+':'+forumBar+':'+forumMinute:journalPreviewRequested?':journal-preview':':strategy-lab-preview'):'')+(researchMode?':research-v1':':timeline-v1');
   if(!labPreview)localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
   const legacy=researchMode||labPreview?null:localStorage.getItem(prefix+':'+frame);
   state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{...freshReplayCursor(bars),trades:[]};
+  if(forumInitialSeek){forumInitialSeek=false;const bar=bars[forumBar-1];if(!bar||!bar.rows.some(row=>row[0]===forumMinute)){$('workspace').hidden=true;historyFail('გაზიარებული ბარი/წუთი ამ მონაცემებში არ მოიძებნა.');return;}state={...freshReplayCursor(bars),replayMinute:forumMinute,shapes:[],trades:[],orderHistory:[],extraOrders:[],capital:10000};}
   if(labInitialSeek){labInitialSeek=false;const m=labMinute(labTime);state={...freshReplayCursor(bars),replayMinute:m===null?null:Math.max(570,m-1),shapes:[],trades:[],orderHistory:[],extraOrders:[],capital:10000};}
   if(visual?.initial){visual.initial=false;if(visual.mode!=='inspect'){const m=visual.selected?visualMinute(visual.selected.entry_time):570;state={...freshReplayCursor(bars),replayMinute:Math.max(bars[0]?.rows[0]?.[0]??570,m-50*visual.run.params.frame-1),shapes:[],trades:[],orderHistory:[],extraOrders:[],capital:10000};}}
   if(researchMode){state.position=null;state.order=null;state.extraOrders=[];state.trades=[];state.orderHistory=[];state.guardLocked=null;}
@@ -172,7 +188,7 @@ function openSession(){
   resetTools();
   if(researchMode){count=Math.max(12,bars.length+4);offset=-2;}else{count=defaultChartCount();offset=initialOffset();}
   vertical=0;zoomY=1;manualRange=null;autoScale=true;$('autoScale').setAttribute('aria-pressed','true');
-  $('symbol').value=contract(state.position||state.order||{symbol:localStorage.getItem('es-symbol')||'MES'});
+  $('symbol').value=contract(state.position||state.order||{symbol:forumPreviewRequested?forumSymbol:localStorage.getItem('es-symbol')||'MES'});
   cursor=drag=null;
   $('level').value=revealed().at(-1)?.c??'';
   refresh();if(visual)visualAfterSession();
