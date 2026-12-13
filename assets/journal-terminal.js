@@ -13,7 +13,7 @@ const box=(title,body,sub='')=>'<section class="jt-box"><div class="jt-box-head"
 const notice=t=>'<p class="jt-note">'+esc(t)+'</p>';
 function line(values,color='var(--tj-accent)',w=420,h=130){
  if(values.length<2)return notice('გრაფიკისთვის მონაცემი არასაკმარისია.');
- const lo=Math.min(0,...values),hi=Math.max(0,...values),span=hi-lo||1;
+ const lo=values.reduce((a,b)=>Math.min(a,b),0),hi=values.reduce((a,b)=>Math.max(a,b),0),span=hi-lo||1;
  const points=values.map((v,i)=>[8+i*(w-16)/(values.length-1),8+(hi-v)*(h-16)/span]);
  const d=points.map((p,i)=>(i?'L':'M')+p.map(v=>v.toFixed(2)).join(' ')).join('');
  return '<svg class="jt-line" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="კუმულაციური შედეგის გრაფიკი"><path d="M8 '+(8+hi*(h-16)/span)+'H'+(w-8)+'" stroke="var(--tj-border)" stroke-dasharray="4 4"/><path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
@@ -30,7 +30,7 @@ function download(rows){
 }
 function dashboard(host,rows,onOpen){
  if(!host)return;const m=P.metrics(rows),q=P.quality(rows),s=P.excursionSummary(rows);
- host.innerHTML='<div class="jt-overview">'+card('წაგებების მაქს. სერია',String(m.maxLosing),'შევსებული R ჩანაწერები')+card('სავაჭრო ხარისხი',q.score===null?'—':q.score.toFixed(0)+'/100',q.n+' სრულად შეფასებული')+card('საშუალო MAE',s.mae===null?'—':s.mae.toFixed(2)+'R',s.n+' გაზომილი პოზიცია')+'</div><button class="tj-btn primary jt-open" type="button">Performance Terminal →</button>';
+ host.innerHTML='<div class="jt-overview">'+card('წაგებების მაქს. სერია',m.n?String(m.maxLosing):'—','შევსებული R ჩანაწერები')+card('სავაჭრო ხარისხი',q.score===null?'—':q.score.toFixed(0)+'/100',q.n+' სრულად შეფასებული')+card('საშუალო MAE',s.mae===null?'—':s.mae.toFixed(2)+'R',s.n+' გაზომილი პოზიცია')+'</div><button class="tj-btn primary jt-open" type="button">Performance Terminal →</button>';
  host.querySelector('button').onclick=onOpen;
 }
 function render(host,{rows,accounts=[],readOnly=false,onTrade,openNew}){
@@ -59,7 +59,7 @@ function render(host,{rows,accounts=[],readOnly=false,onTrade,openNew}){
  }
  if(tab==='quality'){out.innerHTML=box('Performance Scorecard',score(list))+box('გეგმის დაცვა',table(P.groups(list,'planAdherence').map(x=>({...x,label:x.label==='yes'?'დაცულია':x.label==='no'?'დარღვეულია':x.label}))))+coverage;return}
  if(tab==='risk'){
-  out.innerHTML='<div class="jt-stats">'+card('მაქს. წაგებების სერია',String(m.maxLosing),'R-ის მიხედვით')+card('მაქს. მოგებების სერია',String(m.maxWinning),'R-ის მიხედვით')+card('საშ. მოგება',r(m.avgWin))+card('საშ. წაგება',r(m.avgLoss===null?null:-m.avgLoss))+card('საშ. MAE',r(exc.mae),exc.n+' გაზომილი')+card('საშ. MFE',r(exc.mfe),exc.n+' გაზომილი')+'</div>'+box('Monte Carlo · Bootstrap','<div class="jt-toolbar"><label>მომავალი ტრეიდების რაოდენობა<select data-jt-horizon><option>50</option><option>100</option><option>200</option></select></label><label>Drawdown ლიმიტი (R)<input data-jt-limit type="number" min="0.1" max="10000" step="0.1" value="10"></label><button type="button" class="tj-btn primary" data-jt-sim>500 სიმულაცია</button></div><div data-jt-sim-result></div>')+notice('სიმულაცია დამოუკიდებლად ირჩევს ისტორიულ R შედეგებს დაბრუნებით. არ ითვალისწინებს რეჟიმის ცვლილებას, თანმიმდევრულ დამოკიდებულებას ან ცვალებად ზომას; ეს არ არის რეალური Risk of Ruin ან პროგნოზი.');
+  out.innerHTML='<div class="jt-stats">'+card('მაქს. წაგებების სერია',m.n?String(m.maxLosing):'—','R-ის მიხედვით')+card('მაქს. მოგებების სერია',m.n?String(m.maxWinning):'—','R-ის მიხედვით')+card('საშ. მოგება',r(m.avgWin))+card('საშ. წაგება',r(m.avgLoss===null?null:-m.avgLoss))+card('საშ. MAE',r(exc.mae),exc.n+' გაზომილი')+card('საშ. MFE',r(exc.mfe),exc.n+' გაზომილი')+'</div>'+box('Monte Carlo · Bootstrap','<div class="jt-toolbar"><label>მომავალი ტრეიდების რაოდენობა<select data-jt-horizon><option>50</option><option>100</option><option>200</option></select></label><label>Drawdown ლიმიტი (R)<input data-jt-limit type="number" min="0.1" max="10000" step="0.1" value="10"></label><button type="button" class="tj-btn primary" data-jt-sim>500 სიმულაცია</button></div><div data-jt-sim-result></div>')+notice('სიმულაცია დამოუკიდებლად ირჩევს ისტორიულ R შედეგებს დაბრუნებით. არ ითვალისწინებს რეჟიმის ცვლილებას, თანმიმდევრულ დამოკიდებულებას ან ცვალებად ზომას; ეს არ არის რეალური Risk of Ruin ან პროგნოზი.');
   $('[data-jt-sim]').onclick=()=>{const limit=P.numeric($('[data-jt-limit]').value);if(limit===null||limit<=0||limit>10000){$('[data-jt-sim-result]').innerHTML=notice('შეიყვანე დადებითი ლიმიტი.');return}const s=P.simulate(list,{horizon:Number($('[data-jt-horizon]').value),limit});$('[data-jt-sim-result]').innerHTML=s?'<div class="jt-stats">'+card('5-ე პროცენტილი',r(s.p05))+card('მედიანა',r(s.median))+card('95-ე პროცენტილი',r(s.p95))+card('Drawdown 95-ე პროცენტილი',r(-s.dd95))+card('ლიმიტის მიღწევა',percent(s.hitRate),'500 მოდელირებული გზა')+'</div>':notice('საჭიროა მინიმუმ 30 დახურული ტრეიდი შევსებული R-ით.')};return;
  }
  if(tab==='review'){out.innerHTML=box('თვიური შედეგები',P.periods(list).length?table(P.periods(list)):notice('თვიური ჩანაწერები ჯერ არ არის.'))+coverage;return}
@@ -81,7 +81,8 @@ function tradeReview(t){
  const planned=validRisk&&target!==null?(t.direction==='long'?target-entry:entry-target)/risk:null;
  const prices=[['Entry',entry],['SL',stop],['TP',target],['Exit',exit]].filter(x=>x[1]!==null);
  const rows=prices.map(([l,v])=>'<div class="jt-between"><span>'+l+'</span><strong class="tj-mono">'+esc(v)+'</strong></div>').join('');
- return box('Trade Review · ფასების გეგმა',rows+'<div class="jt-stats">'+card('Planned R:R',planned!==null&&planned>0?planned.toFixed(2):'—')+card('MAE',x?x.mae.toFixed(2)+'R':'—')+card('MFE',x?x.mfe.toFixed(2)+'R':'—')+'</div>'+notice('MAE/MFE ითვლება მხოლოდ პოზიციის გახსნიდან დახურვამდე ხელით შეყვანილი High/Low-ით. ეს არ არის ისტორიული ჩარტი.'));
+ const ladder=prices.length>=2?(()=>{const sorted=prices.slice().sort((a,b)=>b[1]-a[1]),min=sorted[sorted.length-1][1],max=sorted[0][1],span=max-min||1;return '<svg class="jt-price-ladder" viewBox="0 0 300 132" role="img" aria-label="ჩაწერილი ფასების დონეები">'+sorted.map(([label,v],i)=>{const y=15+(max-v)*100/span,ty=16+i*32,c=label==='SL'?'var(--tj-red)':label==='TP'?'var(--tj-green)':'var(--tj-accent)';return '<path d="M8 '+y+'H158L174 '+ty+'H188" fill="none" stroke="'+c+'" stroke-width="1"/><text x="194" y="'+(ty+4)+'" font-size="10" fill="var(--tj-text)">'+label+' '+esc(v)+'</text>'}).join('')+'</svg>'})():'';
+ return box('Trade Review · ფასების გეგმა',ladder+rows+'<div class="jt-stats">'+card('Planned R:R',planned!==null&&planned>0?planned.toFixed(2):'—')+card('MAE',x?x.mae.toFixed(2)+'R':'—')+card('MFE',x?x.mfe.toFixed(2)+'R':'—')+'</div>'+notice('MAE/MFE ითვლება მხოლოდ პოზიციის გახსნიდან დახურვამდე ხელით შეყვანილი High/Low-ით. ეს არ არის ისტორიული ჩარტი.'));
 }
 root.TJTerminal={render,dashboard,download,tradeReview};
 })(window);
