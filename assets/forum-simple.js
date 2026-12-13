@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const F=TAForum,E=F.esc,$=id=>document.getElementById(id),main=$('fm-main'),nav=$('fm-nav'),dialog=$('fm-dialog');
-const state={user:null,role:'student',modules:[],lessons:[],lesson:null,topic:null,page:0,postPage:0,seq:0};
+const state={user:null,role:'student',modules:[],lessons:[],lesson:null,topic:null,page:0,postPage:0,seq:0,ready:false};
 const empty=s=>'<div class="fm-empty">'+E(s)+'</div>';
 const btn=(s,attrs='',gold=false)=>'<button type="button" class="btn '+(gold?'btn-primary':'btn-sm')+'" '+attrs+'>'+E(s)+'</button>';
 function message(s,error=false){$('fm-status').innerHTML=s?'<div class="'+(error?'fm-error':'fm-panel')+'" role="status">'+E(s)+'</div>':''}
@@ -30,6 +30,7 @@ function titleBlock(l){return '<div class="fm-lesson-heading"><div><div class="f
 function topicRow(t){return '<article class="fm-topic"><div class="fm-meta">'+F.avatar(t.author_name)+E(t.author_name)+' '+F.roleLabel(t.author_role)+' · '+E(F.date(t.created_at))+'</div><h3><a href="'+F.topicUrl(t.id)+'" data-topic="'+E(t.id)+'">'+E(t.title)+'</a></h3><p class="fm-topic-summary">'+E(t.body.slice(0,180))+'</p><div class="fm-meta"><span>'+t.reply_count+' პასუხი</span>'+(t.official_count?'<span class="fm-role">ლექტორის პასუხი</span>':'')+(t.resolved?'<span class="fm-resolved">✓ გადაწყვეტილი</span>':'')+(t.hidden?'<span>დამალული</span>':'')+'</div></article>'}
 function pager(host,n,page,fn){if(!page&&n<20)return;const el=document.createElement('div');el.className='fm-pager';el.innerHTML=btn('← წინა','data-prev '+(!page?'disabled':''))+'<span>'+Number(page+1)+'</span>'+btn('შემდეგი →','data-next '+(n<20?'disabled':''));el.querySelector('[data-prev]').onclick=()=>fn(page-1);el.querySelector('[data-next]').onclick=()=>fn(page+1);host.append(el)}
 async function list(seq){
+ if(!state.ready){main.innerHTML=empty('ლექციები ხელმისაწვდომია. კითხვები გამოჩნდება ფორუმის მონაცემთა ბაზის გააქტიურების შემდეგ.');return}
  const l=lesson(state.lesson);if(!l){main.innerHTML=empty('აირჩიე სასურველი ლექცია მარცხენა სიიდან.');return}
  let q=TA.sb.from('forum_topics').select('id,lesson_id,author_name,author_role,title,body,reply_count,official_count,resolved,hidden,created_at').eq('lesson_id',l.id);
  if(!isAdmin())q=q.eq('hidden',false);
@@ -72,7 +73,7 @@ async function thread(seq){
  const up=$('fm-add-image');if(up){const files=pickFiles(up);up.onsubmit=e=>{e.preventDefault();busy(up.querySelector('[type=submit]'),async()=>{if(!files().length)throw Error('აირჩიე სურათი.');let failed=0;for(const file of files())try{await F.upload(t.id,file)}catch{failed++}render();message(failed?failed+' სურათი ვერ აიტვირთა.':'სურათები დაემატა.')})()}}
  pager($('fm-post-pager'),posts.length,state.postPage,p=>{state.postPage=p;render()});
 }
-async function render(){const seq=++state.seq;main.innerHTML=empty('იტვირთება…');try{if(state.topic)await thread(seq);else await list(seq)}catch(e){if(seq===state.seq)main.innerHTML='<div class="fm-error">'+E(F.error(e))+'</div>'+btn('თავიდან ცდა','data-retry');bind(main,'[data-retry]',()=>render())}}
+async function render(){const seq=++state.seq;main.innerHTML=empty('იტვირთება…');try{if(state.ready&&state.topic)await thread(seq);else await list(seq)}catch(e){if(seq===state.seq)main.innerHTML='<div class="fm-error">'+E(F.error(e))+'</div>'+btn('თავიდან ცდა','data-retry');bind(main,'[data-retry]',()=>render())}}
 function readURL(){const p=new URLSearchParams(location.search);state.topic=F.uuid(p.get('topic'))?p.get('topic'):null;state.lesson=lesson(p.get('lesson'))?.id||state.lessons[0]?.id||null;state.page=state.postPage=0}
 async function init(){
  TA.mountNav('/forum/');TA.mountFooter();state.user=await TA.getUser();
@@ -80,7 +81,7 @@ async function init(){
  state.modules=await F.run(TA.sb.from('course_modules').select('id,title,sort_order').eq('course_id','price-action-preview').order('sort_order').order('created_at'));
  if(!state.modules.length){main.innerHTML=empty('ფორუმზე წვდომისთვის საჭიროა ვიდეოკურსზე ჩარიცხვა.');return}
  state.lessons=await F.run(TA.sb.from('course_lessons').select('id,module_id,title,sort_order').in('module_id',state.modules.map(m=>m.id)).order('sort_order').order('created_at'));
- try{state.role=await F.rpc('forum_me')}catch{message('ფორუმის მონაცემთა ბაზა ჯერ არ არის გააქტიურებული.',true);navRender();main.innerHTML=empty('ლექციები ჩაიტვირთა. კითხვები ხელმისაწვდომი გახდება ფორუმის გააქტიურების შემდეგ.');return}
+ try{state.role=await F.rpc('forum_me');state.ready=true}catch{message('ფორუმის მონაცემთა ბაზა ჯერ არ არის გააქტიურებული.',true);navRender();main.innerHTML=empty('ლექციები ჩაიტვირთა. კითხვები ხელმისაწვდომი გახდება ფორუმის გააქტიურების შემდეგ.');return}
  readURL();navRender();render();
  window.addEventListener('popstate',()=>{readURL();navRender();render()});window.addEventListener('pagehide',revoke);
  TA.sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.reload()});
