@@ -9,6 +9,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="/assets/site-admin-mode.js?v=2" defer></script>
+<script src="/assets/journal-performance.js?v=1"></script>
+<script src="/assets/journal-terminal.js?v=1"></script>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #14120E; min-height: 100vh; }
@@ -292,6 +294,7 @@
 .ta-admin-forgot-password:hover{opacity:.85}
 
 </style>
+<link rel="stylesheet" href="/assets/journal-terminal.css?v=1">
 <link rel="stylesheet" href="/assets/chart-review-studio.css?v=1">
 <script src="/assets/chart-review-studio.js?v=1"></script>
 <style>
@@ -650,6 +653,7 @@
     ['trades','ტრეიდები','▤'],
     ['drc','დღის რეპორტი','☾'],
     ['analytics','ანალიტიკა','▲'],
+    ['performance','Performance Terminal','✦'],
     ['playbook','Playbook','▧'],
     ['ai','AI ანალიზი','✦'],
     ['accounts','ანგარიშები','◐'],
@@ -666,11 +670,13 @@
   }
 
   let navIndicatorEl = null;
+  const terminalIcons={dashboard:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',new:'<path d="M12 5v14M5 12h14"/>',trades:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',drc:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m8-4v4M8 12h8m-8 4h6"/>',analytics:'<path d="M3 20h18M6 16V9m6 7V4m6 12v-5"/>',performance:'<path d="M3 19l6-7 4 3 8-10M15 5h6v6"/>',playbook:'<path d="M4 4h6a2 2 0 0 1 2 2v15a3 3 0 0 0-3-3H4zM20 4h-6a2 2 0 0 0-2 2v15a3 3 0 0 1 3-3h5z"/>',ai:'<path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',accounts:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18m-5 5h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',guide:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 1-1 2-1 3m0 2h.01"/>'};
+  function navIcon(id,fallback){return terminalIcons[id]?'<svg viewBox="0 0 24 24" aria-hidden="true">'+terminalIcons[id]+'</svg>':fallback;}
   function renderNav(){
     const navEl = document.getElementById('tj-nav');
     navEl.innerHTML = visibleNavItems().map(([id,label,icon]) => `
-      <button type="button" class="tj-nav-item ${page===id?'active':''}" data-page="${id}">
-        <span class="tj-nav-icon">${icon}</span><span class="tj-nav-label">${label}</span>
+      <button type="button" class="tj-nav-item ${page===id?'active':''}" data-page="${id}" aria-label="${label}" ${page===id?'aria-current="page"':''}>
+        <span class="tj-nav-icon">${navIcon(id,icon)}</span><span class="tj-nav-label">${label}</span>
       </button>`).join('');
     if (!navIndicatorEl){
       navIndicatorEl = document.createElement('div');
@@ -869,7 +875,7 @@
       date: todayStr(), time:'', instrument:'', direction:'long', accountId:'', session:'',
       setups:[], vetoes:[], marketTags:[], srTags:[], marketNote:'',
       tradeContext:'', tradeContextOther:'',
-      entryPrice:'', exitPrice:'', stopPrice:'', targetPrice:'',
+      entryPrice:'', exitPrice:'', stopPrice:'', targetPrice:'', tradeLow:'', tradeHigh:'',
       riskPct:'', riskUsd:'', riskBaseBalance:'', resultR:'', resultPoints:'', pnlUsd:'', outcome:'',
       planAdherence:'yes', confidence:'', discipline:'', execution:'',
       emotionalState:'', qEntry:'', qRisk:'', qExit:'', qDiscipline:'',
@@ -963,6 +969,7 @@
             <div>${fieldLabel('Stop Loss')}<input type="number" step="any" name="stopPrice" value="${d.stopPrice}"/></div>
             <div>${fieldLabel('Take Profit')}<input type="number" step="any" name="targetPrice" value="${d.targetPrice}"/></div>
           </div>
+          <details style="margin-top:14px"><summary style="cursor:pointer;color:var(--tj-accent-light);font-size:13px">Actual Risk / MAE &amp; MFE (არასავალდებულო)</summary><p class="jt-note">მხოლოდ პოზიციის გახსნიდან დახურვამდე დაფიქსირებული ფასები. Stop Loss ველში მიუთითე საწყისი სტოპი. არ გამოიყენო მთელი ბარის High/Low თუ პოზიცია მაშინ არ იყო გახსნილი.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"><div>${fieldLabel('პოზიციის მინიმალური ფასი')}<input type="number" step="any" name="tradeLow" value="${escapeHtml(d.tradeLow??'')}"/></div><div>${fieldLabel('პოზიციის მაქსიმალური ფასი')}<input type="number" step="any" name="tradeHigh" value="${escapeHtml(d.tradeHigh??'')}"/></div></div></details>
         </div>
 
         <div class="tj-panelcard" style="padding:18px 20px; margin-bottom:16px;">
@@ -1132,6 +1139,7 @@
         marketNote: fd.get('marketNote')||'',
         tradeContext: d.tradeContext||'', tradeContextOther: d.tradeContext==='other' ? (fd.get('tradeContextOther')||'') : '',
         entryPrice: fd.get('entryPrice')||'', exitPrice: fd.get('exitPrice')||'', stopPrice: fd.get('stopPrice')||'', targetPrice: fd.get('targetPrice')||'',
+        tradeLow:fd.get('tradeLow')||'',tradeHigh:fd.get('tradeHigh')||'',
         riskUsd:fd.get('riskUsd')||'',riskBaseBalance:fd.get('riskBaseBalance')||'',riskPct:fd.get('riskPct')||'',resultR:fd.get('resultR')||'',resultPoints:fd.get('resultPoints')||'',pnlUsd:fd.get('pnlUsd')||'',
         outcome: d.outcome||(fd.get('pnlUsd')!==''?(Number(fd.get('pnlUsd'))>0?'win':Number(fd.get('pnlUsd'))<0?'loss':'be'):''),
         planAdherence: fd.get('planAdherence')||'yes',
@@ -1141,6 +1149,7 @@
       };
       if (!tradeData.instrument){ msg.style.color='var(--tj-red)'; msg.textContent='ინსტრუმენტის ველი აუცილებელია.'; return; }
       if(tradeData.riskUsd!==''&&(!Number.isFinite(Number(tradeData.riskUsd))||Number(tradeData.riskUsd)<=0)){msg.textContent='რისკი $ უნდა იყოს დადებითი რიცხვი';return}
+      if((tradeData.tradeLow!==''||tradeData.tradeHigh!=='')&&(!window.TJPerformance?.excursions(tradeData)||!tradeData.outcome)){msg.style.color='var(--tj-red)';msg.textContent='MAE/MFE: საჭიროა დახურული პოზიცია, ორივე ექსტრემუმი, Entry და სწორი საწყისი Stop Loss.';return;}
       msg.textContent='';
       const submitBtn = form.querySelector('#tj-trade-submit');
       setBtnLoading(submitBtn, true, editingTradeId ? 'ინახება…' : 'ემატება…');
@@ -1268,7 +1277,8 @@
         <div><div style="font-size:11px; color:var(--tj-text3);">შედეგი</div><div class="tj-mono" style="font-size:20px; font-weight:600; color:${outcomeColor(t.outcome)};">${t.outcome?fmtR(num(t.resultR)):'-'}</div></div>
         ${hasUsd(t) ? `<div><div style="font-size:11px; color:var(--tj-text3);">P&L</div><div class="tj-mono" style="font-size:20px; font-weight:600; color:${num(t.pnlUsd)>=0?'var(--tj-green)':'var(--tj-red)'};">${fmtUsd(num(t.pnlUsd))}</div></div>` : ''}
       </div>
-      <div class="tj-drawer-row"><span>Entry</span><span>${t.entryPrice||'-'}</span></div>
+      ${window.TJTerminal?TJTerminal.tradeReview(t):''}
+      <div class="tj-drawer-row"><span>Entry</span><span>${escapeHtml(t.entryPrice||'-')}</span></div>
       <div class="tj-drawer-row"><span>Exit</span><span>${t.exitPrice||'-'}</span></div>
       <div class="tj-drawer-row"><span>Stop Loss</span><span>${t.stopPrice||'-'}</span></div>
       <div class="tj-drawer-row"><span>Take Profit</span><span>${t.targetPrice||'-'}</span></div>
@@ -1634,8 +1644,10 @@
           </div>
         </div>
       </div>
+      <div id="tj-terminal-summary"></div>
       <div id="tj-dash-content"></div>
     `;
+    if(window.TJTerminal)TJTerminal.dashboard(bodyEl.querySelector('#tj-terminal-summary'),list,()=>goToPage('performance'));
     bodyEl.querySelector('#tj-dash-account').onchange = (e) => { dashAccountId = e.target.value; renderDashboard(); };
     bodyEl.querySelectorAll('[data-range]').forEach(b=>{ b.onclick = () => { dashRange = b.dataset.range; renderDashboard(); }; });
 
@@ -1671,7 +1683,7 @@
         ${metricCard('NET P&L', usdTrades.length ? '<span data-cnt="pnl">$0</span>' : '-', usdTrades.length?'':'P&L $ არ არის შევსებული', null, 0, {cat: netUsd>=0?'green':'red', icon:'↗'})}
         ${metricCard('WIN RATE', '<span data-cnt="wr">0%</span>', `${wins.length}W / ${losses.length}L`, null, 1, {cat:'violet', icon:'◎'})}
         ${metricCard('PROFIT FACTOR', isFinite(profitFactor)?profitFactor.toFixed(2):'∞', profitFactor>=1.5?'ძლიერი':'საშუალო', null, 2, {cat:'blue', icon:'▣', subDir: profitFactor>=1.5?'up':''})}
-        ${metricCard('AVERAGE R', fmtR(avgR), 'ტრეიდზე საშუალოდ', avgR>=0?'var(--tj-green)':'var(--tj-red)', 3, {cat:'cyan', icon:'≈'})}
+        ${metricCard('AVERAGE WIN / LOSS', window.TJPerformance ? (()=>{const m=TJPerformance.metrics(list);return (m.avgWin===null?'—':fmtR(m.avgWin))+' / '+(m.avgLoss===null?'—':fmtR(-m.avgLoss))})() : '—', 'შევსებული R-ის მიხედვით', null, 3, {cat:'cyan', icon:'≈'})}
         ${metricCard('TOTAL TRADES', n, `${n} ჩანაწერი`, null, 4, {cat:'indigo', icon:'▤'})}
         ${metricCard('MAX DRAWDOWN', usdTrades.length?fmtUsd(maxDD):'-', 'პიკიდან', 'var(--tj-red)', 5, {cat:'orange', icon:'▽', subDir:'down'})}
         ${metricCard('AVERAGE TRADE', avgUsd!==null?fmtUsd(avgUsd):'-', 'ტრეიდზე საშუალოდ', avgUsd>=0?'var(--tj-green)':'var(--tj-red)', 6, {cat: avgUsd>=0?'green':'red', icon:'$'})}
@@ -2665,6 +2677,7 @@
     else if (page==='trades') renderTrades();
     else if (page==='drc') renderDRC();
     else if (page==='analytics') renderAnalytics();
+    else if (page==='performance') {if(window.TJTerminal)TJTerminal.render(bodyEl,{rows:trades,accounts:readOnlyMode?[]:accounts,readOnly:readOnlyMode,onTrade:openTradeDrawer,openNew:()=>goToPage('new')});else bodyEl.textContent='Performance Terminal ვერ ჩაიტვირთა — განაახლე გვერდი.';}
     else if (page==='playbook') renderPlaybook();
     else if (page==='ai') renderAI();
     else if (page==='accounts') renderAccounts();
