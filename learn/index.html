@@ -5,6 +5,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Learning Terminal | Trader's Academy</title>
 <link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/forum.css?v=1">
 <style>
 :root{color-scheme:dark}
 .lt{max-width:1500px;margin:auto;padding:22px 22px 60px}
@@ -186,6 +187,7 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 </div>
 
 <section class="lt-description" id="lesson-description-panel"><div class="lt-description-head"><strong>გაკვეთილის აღწერა</strong><span class="lt-meta">რაზეა ეს გაკვეთილი</span></div><div id="lesson-description" class="lt-description-body"></div></section>
+<section class="fm-lesson" id="forum-lesson-panel"></section>
 
 <div class="lt-actions"><button class="lt-btn" id="prev">← წინა გაკვეთილი</button><button class="lt-btn" id="next">შემდეგი გაკვეთილი →</button></div>
 </section>
@@ -214,7 +216,9 @@ textarea.lt-notebook{min-height:clamp(320px,49vh,680px);font-size:13.5px;line-he
 </section></div></aside>
 </div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/assets/site.js?v=testimonials-egress-1"></script>
+<script src="/assets/site.js?v=forum-1"></script>
+<script src="/assets/forum-core.js?v=1"></script>
+<script src="/assets/forum-lesson.js?v=1"></script>
 <script src="https://assets.mediadelivery.net/playerjs/player-0.1.0.min.js"></script>
 <script>
 (function(){
@@ -251,6 +255,11 @@ let selected=Number(read('lesson',0));if(!Number.isInteger(selected)||selected<0
 let notebooks=new Map();let legacyNotes=new Map();let noteDirty=new Set();let user=null;let loadingNotes=false;let videoSeconds=null;
 const oldNotes=read('notes',[]);
 const COURSE_ID='price-action-preview';
+const forumQuery=new URLSearchParams(location.search);
+const forumRequestedLesson=forumQuery.get('lesson');
+const forumAtRaw=forumQuery.get('at');
+let forumSeek=null,forumLessonPanel=null;
+const forumRequestedAt=forumAtRaw!==null&&/^\d{1,5}$/.test(forumAtRaw)&&Number(forumAtRaw)<=86400?Number(forumAtRaw):null;
 let playRequest=0;
 let activeBunnyPlayer=null;
 let bunnyPlayerReady=false;
@@ -259,6 +268,8 @@ let adminMode=false,adminVerified=false,courseEnrolled=false;
 let progressQueue=new Map(),progressSaveVersion=new Map();
 async function loadSecureVideo(){
  const requestId=++playRequest;
+ const requestedSeek=forumSeek?.lesson===lessons[selected]?.id?forumSeek.seconds:null;
+ forumSeek=null;
  videoSeconds=null;
  resumePosition=null;
  activeBunnyPlayer=null;
@@ -278,7 +289,7 @@ async function loadSecureVideo(){
    if(youtubeId){
      if(!/^[A-Za-z0-9_-]{11}$/.test(youtubeId))throw new Error('YouTube-ის ვიდეოს ID არასწორია');
      const iframe=document.createElement('iframe');
-     iframe.src='https://www.youtube-nocookie.com/embed/'+youtubeId+'?rel=0&playsinline=1&enablejsapi=1';
+     iframe.src='https://www.youtube-nocookie.com/embed/'+youtubeId+'?rel=0&playsinline=1&enablejsapi=1'+(requestedSeek!==null?'&start='+requestedSeek:'');
      iframe.title=lessons[selected].title;
      iframe.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen';
      iframe.allowFullscreen=true;
@@ -304,12 +315,12 @@ async function loadSecureVideo(){
        player.on('ready',()=>{
          if(requestId!==playRequest)return;
          bunnyPlayerReady=true;
-         const resumeAt=progress.get(lessonId(selected))?.last_position_seconds||0;
+         const resumeAt=requestedSeek!==null?requestedSeek:(progress.get(lessonId(selected))?.last_position_seconds||0);
          resumePosition=resumeAt>0?resumeAt:null;
          player.getCurrentTime(value=>{
            const n=Number(value);
            if(requestId===playRequest&&Number.isFinite(n)&&n>=0){videoSeconds=Math.floor(n);updateLearningProgress(lessonId(selected),{last_position_seconds:videoSeconds})}
-           if(requestId===playRequest&&resumeAt>5&&typeof player.setCurrentTime==='function')player.setCurrentTime(resumeAt);
+           if(requestId===playRequest&&(requestedSeek!==null||resumeAt>5)&&typeof player.setCurrentTime==='function')player.setCurrentTime(resumeAt);
          });
        });
        player.on('timeupdate',value=>{
@@ -698,6 +709,8 @@ async function initAuth(){
     el('complete-lesson').disabled=true;
     el('continue-lesson').hidden=true;
   }
+  if(forumRequestedLesson){const i=lessons.findIndex(l=>l.id===forumRequestedLesson);if(i>=0){selected=i;expandedModuleId=lessons[i].moduleId;renderLesson();if(forumRequestedAt!==null)forumSeek={lesson:lessons[i].id,seconds:lessons[i].durationSeconds?Math.min(forumRequestedAt,lessons[i].durationSeconds):forumRequestedAt};}else{status('მითითებული ლექცია არ არის ხელმისაწვდომი.');}}
+  if(!forumLessonPanel&&window.TAForumLesson)forumLessonPanel=TAForumLesson.mount(el('forum-lesson-panel'),{getLesson:()=>lessons[selected],getTime:currentBunnyTime,canPost:()=>Boolean(courseEnrolled||adminVerified)});
   el('course-content').classList.remove('lt-access-hidden');
   if(courseEnrolled){await fetchNotes();await loadSecureVideo()}
   else{
@@ -709,6 +722,7 @@ async function initAuth(){
 }
 function switchTab(t){tab=t;for(const name of ['lessons','notes']){el('tab-'+name).setAttribute('aria-selected',String(name===t));el('panel-'+name).hidden=name!==t}if(t==='notes')showNotebook()}
 function renderLesson(preserveDraft=false){
+ forumLessonPanel?.reset();
  const l=lessons[selected]||fallbackLesson;
  el('lesson-title').textContent=l.title;
  el('lesson-module-name').textContent=l.module||'კურსის მოდულები';
