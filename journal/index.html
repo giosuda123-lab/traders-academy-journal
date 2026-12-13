@@ -1349,6 +1349,7 @@
   }
   function renderDRC(){
     let rep = getReport(drcDate) || defaultReport(drcDate);
+    const checklist=[['news','გადავამოწმე ეკონომიკური კალენდარი'],['context','განვსაზღვრე ბაზრის კონტექსტი'],['setup','ვიცი დღეს რომელ Setup-ებს ვეძებ'],['risk','განვსაზღვრე ტრეიდისა და დღის რისკი'],['stop','ვიცი რა პირობებში შევწყვეტ ვაჭრობას']];
     const sleepHours = sleepHoursBetween(rep.bedtime, rep.wakeTime);
     const recentDays = Array.from({length:14}, (_,i)=>{ const d=new Date(); d.setDate(d.getDate()-(13-i)); return d.toISOString().slice(0,10); });
 
@@ -1364,6 +1365,7 @@
       </div>
 
       <form id="tj-drc-form">
+        <div class="tj-panelcard jt-box"><div class="jt-box-head"><h3>Pre-market Checklist</h3><small>ვაჭრობამდე</small></div><div class="jt-checks">${checklist.map(([k,l])=>`<label><input type="checkbox" name="preMarket" value="${k}" ${Array.isArray(rep.preMarket)&&rep.preMarket.includes(k)?'checked':''} ${readOnlyMode?'disabled':''}/><span>${l}</span></label>`).join('')}</div><p class="jt-note">მონიშნე შესრულებული ნაბიჯები. მონაცემი შეინახება დღის რეპორტთან ერთად.</p><a class="tj-btn jt-review-link" target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/economic-calendar/">ეკონომიკური კალენდარი ↗</a></div>
         <div class="tj-panelcard" style="padding:16px 18px; margin-bottom:16px;">
           <div style="font-size:13px; font-weight:600; margin-bottom:12px;">ძილი</div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:12px; margin-bottom:10px;">
@@ -1410,6 +1412,7 @@
             </select>
             ${rep.easiestMoneyTradeId&&trades.some(t=>t.id===rep.easiestMoneyTradeId)?`<button type="button" class="tj-btn" id="tj-easy-trade-open" style="margin-top:8px;">↗ მიბმული ტრეიდის გახსნა</button>`:''}
           </div>
+          <div style="margin-bottom:12px;">${fieldLabel('გამოტოვებული სეტაპები (რაოდენობა, სურვილისამებრ)')}<input type="number" name="missedCount" min="0" max="1000" step="1" value="${escapeHtml(rep.missedCount??'')}"/><textarea name="missedNotes" rows="2" maxlength="3000" placeholder="Setup, დრო და გამოტოვების მიზეზი">${escapeHtml(rep.missedNotes||'')}</textarea><p class="jt-note">არ ჩაითვლება მოგებად ან წაგებად.</p></div>
           <div style="margin-bottom:12px;">${fieldLabel('რა გამოვიდა კარგად?')}<textarea name="whatWorked" rows="2" style="resize:vertical;">${escapeHtml(rep.whatWorked)}</textarea></div>
           <div style="margin-bottom:12px;">${fieldLabel('რა უნდა გამოვასწორო?')}<textarea name="toImprove" rows="2" style="resize:vertical;">${escapeHtml(rep.toImprove)}</textarea></div>
           <div>${fieldLabel('ხვალინდელი ფოკუსი')}<textarea name="tomorrowFocus" rows="2" style="resize:vertical;">${escapeHtml(rep.tomorrowFocus)}</textarea></div>
@@ -1429,7 +1432,8 @@
     function syncAndRerender(r){
       const form = bodyEl.querySelector('#tj-drc-form');
       const fd = new FormData(form);
-      ['bedtime','wakeTime','processGoal','easiestMoney','easiestMoneyTradeId','whatWorked','toImprove','tomorrowFocus'].forEach(k=>{ r[k] = fd.get(k) || r[k] || ''; });
+      ['bedtime','wakeTime','processGoal','easiestMoney','easiestMoneyTradeId','whatWorked','toImprove','tomorrowFocus','missedCount','missedNotes'].forEach(k=>{ r[k] = fd.get(k) ?? r[k] ?? ''; });
+      if(!readOnlyMode)r.preMarket=fd.getAll('preMarket').filter(k=>checklist.some(([key])=>key===k));
       dailyReports = dailyReports.filter(x=>x.date!==r.date);
       dailyReports.push(r);
       renderDRC();
@@ -1441,7 +1445,7 @@
       e.preventDefault();
       const fd = new FormData(form);
       const msg = form.querySelector('#tj-drc-msg');
-      const full = { date: drcDate, bedtime: fd.get('bedtime')||'', wakeTime: fd.get('wakeTime')||'',
+      const full = { ...rep, preMarket:fd.getAll('preMarket').filter(k=>checklist.some(([key])=>key===k)),missedCount:fd.get('missedCount')||'',missedNotes:fd.get('missedNotes')||'', date: drcDate, bedtime: fd.get('bedtime')||'', wakeTime: fd.get('wakeTime')||'',
         sleepHours: sleepHoursBetween(fd.get('bedtime'), fd.get('wakeTime')),
         processGoal: fd.get('processGoal')||'', goalResult: rep.goalResult||'', energy: rep.energy||'', stress: rep.stress||'',
         tradedToday: rep.tradedToday||'', easiestMoney: fd.get('easiestMoney')||'', easiestMoneyTradeId: trades.some(t=>t.id===fd.get('easiestMoneyTradeId')&&t.date===drcDate)?fd.get('easiestMoneyTradeId'):'', whatWorked: fd.get('whatWorked')||'', toImprove: fd.get('toImprove')||'', tomorrowFocus: fd.get('tomorrowFocus')||'' };
