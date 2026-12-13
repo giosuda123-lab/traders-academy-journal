@@ -79,3 +79,26 @@
 .fm .fm-form label:has(input[type=checkbox]){display:flex;align-items:center}
 
 .fm-table-scroll{max-width:100%;overflow:auto;margin:10px 0}.fm-table-scroll table{border-collapse:collapse;width:100%;min-width:260px;font-size:12px}.fm-table-scroll td,.fm-table-scroll th{border:1px solid var(--fm-line);padding:8px;text-align:left}.fm-table-scroll th{background:var(--panel2)}
+
+/* Lesson-first, two-pane workspace. No activity panels or unrelated navigation. */
+.fm-simple{max-width:1320px}
+.fm-simple .fm-shell{grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:22px}
+.fm-simple .fm-left{padding:16px;top:88px}
+.fm-curriculum-heading{display:grid;gap:6px;margin-bottom:14px}
+.fm-module{border:1px solid var(--fm-line);border-radius:9px;margin-top:10px;overflow:hidden}
+.fm-module summary{display:flex;align-items:center;gap:10px;padding:13px 10px;cursor:pointer;list-style:none;font-size:13px;color:var(--text);font-weight:600}
+.fm-module summary::-webkit-details-marker{display:none}
+.fm-module summary small{display:block;font-weight:400;margin-top:4px}
+.fm-module-no{color:var(--fm-gold);font:12px monospace}
+.fm-chevron{margin-left:auto;color:var(--fm-muted)}.fm-module[open] .fm-chevron{transform:rotate(180deg)}
+.fm-module-lessons{padding:0 7px 8px}
+.fm-module-lessons button{font-size:12px;line-height:1.55;min-height:44px;overflow-wrap:anywhere}
+.fm-lesson-dot{width:6px;height:6px;border-radius:50%;background:var(--fm-muted);flex:none}
+.fm-module-lessons button[aria-current=page] .fm-lesson-dot{background:var(--fm-gold)}
+.fm-lesson-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.fm-lesson-heading h2{font-size:clamp(20px,2.3vw,29px);margin:5px 0;overflow-wrap:anywhere}
+.fm-lesson-heading p{margin:0}.fm-question-title{margin:14px 0;overflow-wrap:anywhere}
+.fm-simple .fm-topic{padding:18px;margin-bottom:12px}.fm-simple .fm-topic-summary{display:block}
+.fm-simple #fm-reply-form,.fm-simple #fm-add-image{margin-top:16px}
+.fm-simple .fm-main{scroll-margin-top:90px}
+@media(max-width:800px){.fm-simple .fm-shell{grid-template-columns:minmax(0,1fr);gap:10px}.fm-simple .fm-left{position:static;max-height:none;overflow:visible}.fm-simple .fm-nav{display:block}.fm-simple .fm-topic{padding:13px}.fm-lesson-heading .fm-actions{width:100%}}

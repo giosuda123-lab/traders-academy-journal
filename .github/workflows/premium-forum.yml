@@ -10,6 +10,7 @@ on:
       - 'backtest/**'
       - 'admin/index.html'
       - 'supabase/premium-forum.sql'
+      - 'supabase/lesson-forum.sql'
       - 'tests/forum-*'
       - '.github/workflows/premium-forum.yml'
   workflow_dispatch:
@@ -34,7 +35,7 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d forum_test -f tests/forum-rls.sql
+      - run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d forum_test -f tests/forum-lesson-rls.sql
         env:
           PGPASSWORD: fixture
   chromium:
