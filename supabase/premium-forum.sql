@@ -31,7 +31,7 @@ create table public.forum_topics(
  author_id uuid references auth.users(id) on delete set null, author_name text not null, author_role text not null,
  title text not null check(char_length(btrim(title)) between 5 and 180),
  body text not null check(char_length(btrim(body)) between 1 and 30000),
- kind text not null check(kind in ('question','discussion','chart','idea','research','journal','resource','feedback')),
+ kind text not null check(kind in ('question','discussion','chart','idea','research','journal','resource','feedback','poll')),
  video_seconds integer check(video_seconds between 0 and 86400),
  chart_context jsonb not null default '{}' check(jsonb_typeof(chart_context)='object' and octet_length(chart_context::text)<=8000),
  pinned boolean not null default false, locked boolean not null default false, hidden boolean not null default false,
@@ -64,6 +64,20 @@ create table public.forum_notifications(
  topic_id uuid references public.forum_topics(id) on delete cascade, category_id uuid references public.forum_categories(id) on delete cascade,
  kind text not null, read_at timestamptz, created_at timestamptz not null default now(),
  check(num_nonnulls(topic_id,category_id)=1)
+);
+create table public.forum_notification_preferences(
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ disabled text[] not null default '{}' check(cardinality(disabled)<=4 and disabled <@ array['reply','official','approved','helpful']::text[])
+);
+create table public.forum_polls(
+ topic_id uuid primary key references public.forum_topics(id) on delete cascade,
+ options text[] not null check(cardinality(options) between 2 and 6)
+);
+create table public.forum_poll_votes(
+ topic_id uuid not null references public.forum_polls(topic_id) on delete cascade,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ option_index integer not null check(option_index between 1 and 6),
+ created_at timestamptz not null default now(), primary key(topic_id,user_id)
 );
 create table public.forum_reports(
  id uuid primary key default gen_random_uuid(), reporter_id uuid references auth.users(id) on delete set null,
@@ -161,7 +175,7 @@ grant execute on function ta_forum_private.role(),ta_forum_private.staff(),ta_fo
 
 -- All writes go through guarded RPCs. No direct table write grants.
 do $$ declare t text; begin
- foreach t in array array['forum_categories','forum_roles','forum_settings','forum_topics','forum_posts','forum_reactions','forum_bookmarks','forum_subscriptions','forum_notifications','forum_reports','forum_moderation_logs','forum_restrictions','forum_attachments'] loop
+ foreach t in array array['forum_categories','forum_roles','forum_settings','forum_topics','forum_posts','forum_reactions','forum_bookmarks','forum_subscriptions','forum_notifications','forum_notification_preferences','forum_polls','forum_poll_votes','forum_reports','forum_moderation_logs','forum_restrictions','forum_attachments'] loop
  execute format('alter table public.%I enable row level security',t);
  execute format('revoke all on public.%I from public,anon,authenticated',t);
  execute format('grant select on public.%I to authenticated',t);
@@ -176,6 +190,9 @@ create policy reaction_read on public.forum_reactions for select to authenticate
 create policy bookmark_read on public.forum_bookmarks for select to authenticated using(user_id=auth.uid() and ta_forum_private.can_topic(topic_id));
 create policy subscription_read on public.forum_subscriptions for select to authenticated using(user_id=auth.uid() and ta_forum_private.can_topic(topic_id));
 create policy notification_read on public.forum_notifications for select to authenticated using(user_id=auth.uid() and ((topic_id is not null and ta_forum_private.can_topic(topic_id)) or (category_id is not null and ta_forum_private.can_category(category_id))));
+create policy pref_read on public.forum_notification_preferences for select to authenticated using(user_id=auth.uid());
+create policy poll_read on public.forum_polls for select to authenticated using(ta_forum_private.can_topic(topic_id));
+create policy poll_vote_read on public.forum_poll_votes for select to authenticated using(user_id=auth.uid() and ta_forum_private.can_topic(topic_id));
 create policy reports_read on public.forum_reports for select to authenticated using(ta_forum_private.staff() or (reporter_id=auth.uid() and ta_forum_private.can_topic(topic_id)));
 create policy audit_read on public.forum_moderation_logs for select to authenticated using(ta_forum_private.role()='admin');
 create policy restrictions_read on public.forum_restrictions for select to authenticated using(user_id=auth.uid() or ta_forum_private.role()='admin');
@@ -185,7 +202,7 @@ create function public.forum_me() returns text language sql stable security invo
 create function public.forum_curriculum() returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object('modules',coalesce((select jsonb_agg(jsonb_build_object('id',id,'course_id',course_id,'title',title,'sort_order',sort_order) order by sort_order,id) from public.course_modules where ta_forum_private.can_course(course_id)),'[]'::jsonb),'lessons',coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'module_id',l.module_id,'title',l.title,'duration_seconds',l.duration_seconds,'sort_order',l.sort_order) order by l.sort_order,l.id) from public.course_lessons l join public.course_modules m on m.id=l.module_id where ta_forum_private.can_course(m.course_id)),'[]'::jsonb))
 $$;
-create function public.forum_create_topic(p_category uuid,p_lesson uuid,p_module uuid,p_title text,p_body text,p_kind text,p_seconds integer default null,p_context jsonb default '{}')
+create function public.forum_create_topic(p_category uuid,p_lesson uuid,p_module uuid,p_title text,p_body text,p_kind text,p_seconds integer default null,p_context jsonb default '{}',p_poll text[] default null)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare tid uuid;
 begin
@@ -194,8 +211,12 @@ begin
  or (p_category is not null and not exists(select 1 from public.forum_categories where id=p_category and status='active')) then raise exception 'Forum access denied' using errcode='42501';end if;
  if p_seconds is not null and (p_lesson is null or exists(select 1 from public.course_lessons where id=p_lesson and duration_seconds>0 and p_seconds>duration_seconds)) then raise exception 'Invalid video time';end if;
  if p_category is not null and exists(select 1 from public.forum_categories where id=p_category and (slug='official' or slug like 'official-%')) and not ta_forum_private.staff() then raise exception 'Staff only';end if;
+ if p_kind='poll' then
+ if p_poll is null or cardinality(p_poll) not between 2 and 6 or exists(select 1 from unnest(p_poll) as x where x is null or char_length(btrim(x)) not between 1 and 160) or (select count(distinct lower(btrim(x))) from unnest(p_poll) x)<>cardinality(p_poll) then raise exception 'Poll requires 2–6 distinct options';end if;
+ elsif p_poll is not null then raise exception 'Invalid poll';end if;
  insert into public.forum_topics(category_id,lesson_id,module_id,author_id,author_name,author_role,title,body,kind,video_seconds,chart_context)
  values(p_category,p_lesson,p_module,auth.uid(),ta_forum_private.name(),ta_forum_private.role(),btrim(p_title),btrim(p_body),p_kind,p_seconds,coalesce(p_context,'{}')) returning id into tid;
+ if p_kind='poll' then insert into public.forum_polls(topic_id,options) values(tid,p_poll);end if;
  return tid;
 end $$;
 create function public.forum_reply(p_topic uuid,p_body text,p_parent uuid default null,p_official boolean default false)
@@ -238,7 +259,7 @@ begin
  insert into public.forum_subscriptions(user_id,topic_id) values(auth.uid(),p_topic) on conflict do nothing;
  else delete from public.forum_subscriptions where user_id=auth.uid() and topic_id=p_topic;end if;
  elsif p_action='like' then
- perform 1 from public.forum_posts where id=p_post and topic_id=p_topic and not hidden for update;
+ perform 1 from public.forum_posts where id=p_post and topic_id=p_topic and not hidden and author_id is distinct from auth.uid() for update;
  if not found then raise exception 'Invalid post';end if;
  if p_enabled then insert into public.forum_reactions(user_id,post_id) values(auth.uid(),p_post) on conflict do nothing;
  else delete from public.forum_reactions where user_id=auth.uid() and post_id=p_post;end if;
@@ -252,6 +273,26 @@ begin perform ta_forum_private.rate('report',10,interval '1 hour');
 create function public.forum_read_notifications() returns void language sql security definer set search_path='' as $$
  update public.forum_notifications set read_at=now() where user_id=auth.uid() and read_at is null
 $$;
+
+create function public.forum_notification_settings(p_disabled text[]) returns void language plpgsql security definer set search_path='' as $$
+begin if auth.uid() is null then raise exception 'Authentication required';end if;
+ insert into public.forum_notification_preferences(user_id,disabled) values(auth.uid(),coalesce(p_disabled,'{}')) on conflict(user_id) do update set disabled=excluded.disabled;
+end $$;
+create function ta_forum_private.notification_preference() returns trigger language plpgsql security definer set search_path='' as $$
+begin if exists(select 1 from public.forum_notification_preferences where user_id=new.user_id and new.kind=any(disabled)) then return null;end if;return new;end $$;
+revoke all on function ta_forum_private.notification_preference() from public,anon,authenticated;
+create trigger forum_notification_preferences_before_insert before insert on public.forum_notifications for each row execute function ta_forum_private.notification_preference();
+create function public.forum_poll_results(p_topic uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare opts text[];
+begin if not ta_forum_private.can_topic(p_topic) then raise exception 'Access denied' using errcode='42501';end if;
+ select options into opts from public.forum_polls where topic_id=p_topic;if not found then return null;end if;
+ return jsonb_build_object('options',to_jsonb(opts),'counts',(select jsonb_agg((select count(*) from public.forum_poll_votes v where v.topic_id=p_topic and v.option_index=i) order by i) from generate_subscripts(opts,1) i),'mine',(select option_index from public.forum_poll_votes where topic_id=p_topic and user_id=auth.uid()));
+end $$;
+create function public.forum_vote(p_topic uuid,p_option integer) returns void language plpgsql security definer set search_path='' as $$
+begin perform ta_forum_private.rate('vote',60,interval '1 hour');
+ if not ta_forum_private.can_topic(p_topic) or not exists(select 1 from public.forum_topics t join public.forum_polls p on p.topic_id=t.id where t.id=p_topic and not t.locked and not t.hidden and p_option between 1 and cardinality(p.options)) then raise exception 'Voting unavailable';end if;
+ insert into public.forum_poll_votes(topic_id,user_id,option_index) values(p_topic,auth.uid(),p_option) on conflict(topic_id,user_id) do update set option_index=excluded.option_index;
+end $$;
 
 create function public.forum_category_request(p_parent uuid,p_title text,p_description text,p_icon text) returns uuid language plpgsql security definer set search_path='' as $$
 declare cid uuid; cfg public.forum_settings; parent public.forum_categories;
@@ -278,6 +319,7 @@ begin perform ta_forum_private.writer();
  when 'hide_post' then update public.forum_posts set hidden=p_value where id=p_post and topic_id=p_topic;perform ta_forum_private.recount(p_topic);
  when 'helpful' then
  if not exists(select 1 from public.forum_posts where id=p_post and topic_id=p_topic and not hidden) then raise exception 'Invalid answer';end if;
+ if p_value and exists(select 1 from public.forum_posts where id=p_post and author_id=auth.uid()) then raise exception 'Self-awards are not allowed';end if;
  if p_value then update public.forum_posts set helpful=false where topic_id=p_topic;end if;
  update public.forum_posts set helpful=p_value where id=p_post and topic_id=p_topic;
  if p_value then insert into public.forum_notifications(user_id,topic_id,kind) select author_id,p_topic,'helpful' from public.forum_posts where id=p_post and author_id is not null and author_id<>auth.uid();end if;
@@ -363,8 +405,11 @@ do $$ declare f record;begin
  for f in select p.oid::regprocedure as sig,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'forum\_%' escape '\' loop
  execute format('revoke all on function %s from public,anon,authenticated',f.sig);
  execute format('grant execute on function %s to authenticated',f.sig);
- if f.proname in ('forum_public_list','forum_me') then execute format('grant execute on function %s to anon',f.sig);end if;
+ if f.proname in ('forum_public_list','forum_me','forum_poll_results') then execute format('grant execute on function %s to anon',f.sig);end if;
  end loop;end $$;
+
+-- Notification INSERT events only; caller-side subscription is filtered to its own user ID.
+do $$ begin if exists(select 1 from pg_publication where pubname='supabase_realtime') and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='forum_notifications') then alter publication supabase_realtime add table public.forum_notifications;end if;end $$;
 
 -- Seed taxonomy; course-protected by default, never auto-publish private content.
 insert into public.forum_categories(slug,title,icon,course_id,sort_order) values
