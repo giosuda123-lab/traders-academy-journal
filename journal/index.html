@@ -1305,6 +1305,7 @@
       </div></div>` : ''}
       ${readOnlyMode ? '' : `
       <div style="display:flex; gap:8px; margin-top:24px;">
+        <button id="tj-drawer-share" class="tj-btn primary" type="button">ფორუმზე გაზიარება</button>
         <button id="tj-drawer-edit" class="tj-btn" type="button">რედაქტირება</button>
         <button id="tj-drawer-del" class="tj-btn" type="button" style="border-color:var(--tj-red); color:var(--tj-red);">წაშლა</button>
       </div>
@@ -1322,6 +1323,13 @@
         return ok;
       },objects);
     }; });
+    const forumShare=drawerEl.querySelector('#tj-drawer-share');
+    if(forumShare)forumShare.onclick=()=>{
+      if(readOnlyMode||!currentUser)return;
+      const draft={kind:'chart',title:('სავაჭრო ანალიზი · '+String(t.instrument||'')).slice(0,180),body:'',instrument:String(t.instrument||'').slice(0,100),date:String(t.date||'').slice(0,100),direction:String(t.direction||'').slice(0,100)};
+      if(!confirm('ფორუმის მონახაზში გადაიტანოს მხოლოდ ინსტრუმენტი, თარიღი და მიმართულება? ანგარიშის ბალანსი, P&L, შენიშვნები, გრაფიკები და სხვა პირადი ველები არ გადაიტანება. გამოქვეყნებამდე შეძლებ ტექსტის შემოწმებას.'))return;
+      try{sessionStorage.setItem('ta-forum-share',JSON.stringify({owner:currentUser.id,draft}));location.href='/forum/?compose=1';}catch(e){showToast('მონახაზის შექმნა ვერ მოხერხდა','error')}
+    };
     const drawerEditBtn = drawerEl.querySelector('#tj-drawer-edit');
     if (drawerEditBtn) drawerEditBtn.onclick = () => {
       closeDrawer();
