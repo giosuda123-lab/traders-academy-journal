@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const P=require('../assets/journal-performance.js');
+const t=(r,i,more={})=>({id:String(i),date:'2026-01-'+String(i+1).padStart(2,'0'),time:'10:00',outcome:r>0?'win':r<0?'loss':'be',resultR:r,...more});
+const a=[t(2,0,{planAdherence:'yes',setups:['H2'],qEntry:8,qRisk:9,qExit:7,qDiscipline:8}),t(-1,1,{planAdherence:'no',vetoes:['late'],setups:['H2']}),t(-1,2,{planAdherence:'no',vetoes:['late']}),t(3,3,{planAdherence:'yes'}),t('',4,{outcome:'win'}),t(100,5,{outcome:''})];
+const m=P.metrics(a);
+assert.equal(m.n,4);assert.equal(m.missing,1);assert.equal(m.closed,5);assert.equal(m.total,3);assert.equal(m.avg,.75);assert.equal(m.pf,2.5);assert.equal(m.drawdown,2);assert.equal(m.maxLosing,2);
+assert.equal(P.scenario(a,'veto','late').kept.total,5);assert.equal(P.scenario(a,'plan').kept.total,5);assert.equal(P.groups(a,'setups')[0].total,1);assert.equal(P.quality(a).n,1);assert.equal(P.quality(a).score,80);assert.equal(P.periods(a)[0].total,3);assert.equal(P.metrics([a[4]]).total,null);
+assert.equal(P.excursions({entryPrice:100,stopPrice:98,tradeLow:99,tradeHigh:104,exitPrice:103,direction:'long'}).mae,.5);
+assert.equal(P.excursions({entryPrice:100,stopPrice:102,tradeLow:96,tradeHigh:101,exitPrice:97,direction:'short'}).mfe,2);
+assert.equal(P.excursions({entryPrice:100,stopPrice:102,tradeLow:96,tradeHigh:101,direction:'long'}),null);
+assert.equal(P.simulate(a),null);const sim=P.simulate(Array.from({length:40},(_,i)=>t(1,i)),{horizon:50,limit:1});assert.equal(sim.median,50);assert.equal(sim.dd95,0);assert.equal(sim.hitRate,0);
+assert.ok(P.csv([{notes:'=cmd()'}]).includes("'=cmd()"));
+assert.equal(P.metrics([]).winRate,null);
+assert.equal(P.metrics([t(-2,1)]).drawdown,2);
+assert.equal(P.scenario(a,'setup','nonexistent').kept.total,null);
+console.log('PASS: journal analytics calculations and missing-data checks');
