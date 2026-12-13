@@ -7,7 +7,7 @@ const origin='http://127.0.0.1:8767';
 const mock=String.raw`
 const user={id:'00000000-0000-0000-0000-000000000002',email:'fixture@example.invalid'};
 const cat='10000000-0000-0000-0000-000000000001', lesson='20000000-0000-0000-0000-000000000001', mod='30000000-0000-0000-0000-000000000001', initial='40000000-0000-0000-0000-000000000001';
-const data={forum_categories:[{id:cat,parent_id:null,slug:'price-action',title:'Price Action',description:'Study',status:'active'}],forum_topics:[{id:initial,category_id:cat,author_id:user.id,author_name:'Student',author_role:'student',title:'Initial question',body:'<img src=x onerror=alert(1)>',kind:'question',reply_count:0,official_count:0,pinned:false,locked:false,hidden:false,resolved:false,created_at:'2026-12-12T10:00:00Z',updated_at:'2026-12-12T10:00:00Z'}],forum_posts:[],forum_attachments:[],forum_bookmarks:[],forum_subscriptions:[],forum_reactions:[],forum_notifications:[]};
+const data={course_modules:[{id:mod,title:'Reversals',course_id:'price-action-preview'}],course_lessons:[{id:lesson,module_id:mod,title:'MTR'},{id:'20000000-0000-0000-0000-000000000002',module_id:mod,title:'Final Flags'}],forum_categories:[{id:cat,parent_id:null,slug:'price-action',title:'Price Action',description:'Study',status:'active'}],forum_topics:[{id:initial,lesson_id:lesson,category_id:cat,author_id:user.id,author_name:'Student',author_role:'student',title:'Initial question',body:'<img src=x onerror=alert(1)>',kind:'question',reply_count:0,official_count:0,pinned:false,locked:false,hidden:false,resolved:false,created_at:'2026-12-12T10:00:00Z',updated_at:'2026-12-12T10:00:00Z'}],forum_posts:[],forum_attachments:[],forum_bookmarks:[],forum_subscriptions:[],forum_reactions:[],forum_notifications:[]};
 let next=10;const uid=()=> '40000000-0000-0000-0000-'+String(next++).padStart(12,'0');
 function result(v){return Promise.resolve({data:v,error:null})}
 function from(table){let rows=(data[table]||[]).slice(),head=false,counts=false;
@@ -32,11 +32,11 @@ window.fixture={data,lesson};
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
   const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept('Study'));
   await page.route('**/*',route=>{const u=route.request().url();if(u.startsWith(origin+'/assets/site.js'))return route.fulfill({contentType:'application/javascript',body:mock});if(u.startsWith(origin+'/'))return route.continue();return route.abort()});
-  await page.goto(origin+'/forum/');await page.locator('[data-topic]').first().waitFor();await page.locator('#fm-create').click();
-  const form=page.locator('#fm-compose');await form.locator('[name=location]').selectOption('c:10000000-0000-0000-0000-000000000001');await form.locator('[name=title]').fill('ახალი სავაჭრო კითხვა');await form.locator('[name=body]').fill('**ტესტი** <img src=x onerror=alert(1)>');await form.locator('button[type=submit]').click();
+  await page.goto(origin+'/forum/');await page.locator('[data-topic]').first().waitFor();await page.locator('[data-new]').click();
+  const form=page.locator('#fm-compose');await form.locator('[name=title]').fill('ახალი სავაჭრო კითხვა');await form.locator('[name=body]').fill('**ტესტი** <img src=x onerror=alert(1)>');await form.locator('button[type=submit]').click();
   await page.locator('#fm-main h2').first().filter({hasText:'ახალი სავაჭრო კითხვა'}).waitFor();assert.equal(await page.locator('#fm-main .fm-rich img').count(),0);assert.equal(await page.locator('#fm-main .fm-rich strong').first().innerText(),'ტესტი');
   await page.locator('#fm-reply-form textarea').fill('ჩემი პასუხი');await page.locator('#fm-reply-form button[type=submit]').click();await page.locator('.fm-post').filter({hasText:'ჩემი პასუხი'}).waitFor();
-  await page.locator('[data-bookmark]').click();await page.locator('[data-bookmark]').filter({hasText:'შენახულია'}).waitFor();
+  await page.locator('[data-back]').click();await page.locator('[data-lesson="20000000-0000-0000-0000-000000000002"]').click();await page.locator('#fm-main h2').filter({hasText:'Final Flags'}).waitFor();assert.equal(await page.locator('[data-topic]').count(),0);await page.locator('[data-lesson="20000000-0000-0000-0000-000000000001"]').click();await page.locator('[data-topic]').first().waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'overflow '+width);assert.deepEqual(errors,[]);console.log('PASS forum UI '+width+'px');await ctx.close();
  }
  // Standalone lesson component: lazy requests and the same RPC data.
