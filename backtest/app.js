@@ -76,7 +76,7 @@ async function init(){
   await openSharedHistory();
 }
 $('historyRetry').onclick=()=>openSharedHistory(true);
-$('forumShare').onclick=()=>{
+if($('forumShare'))$('forumShare').onclick=()=>{
  if(!userKey||!state||!bars.length||$('workspace').inert||$('workspace').hidden||visual){say('ფორუმზე გაზიარებისთვის გახსენი ჩვეულებრივი Replay ან Research.');return}
  pause();
  const draft={kind:researchMode?'research':'chart',title:(researchMode?'დღის კვლევა':'Replay-ის განხილვა')+' · ES · '+$('date').value,body:'',instrument:researchMode?'ES':$('symbol').value,date:$('date').value,timeframe:$('frame').value+'m',session:$('session').value};
