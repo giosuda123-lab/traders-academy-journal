@@ -81,7 +81,7 @@ a { color: inherit; }
 .nav-burger { display: none; background: none; border: none; color: var(--text); font-size: 22px; cursor: pointer; transition: transform 0.2s var(--ta-ease); }
 .nav-burger[aria-expanded="true"] { transform: rotate(90deg); }
 
-@media (max-width: 1060px) {
+@media (max-width:1240px) {
   .nav-links {
     position: absolute; top: 100%; left: 0; right: 0; background: var(--panel);
     border-bottom: 0.5px solid var(--border); flex-direction: column; align-items: flex-start;
@@ -448,4 +448,6 @@ textarea.input { resize: vertical; }
 .nav-account-items{position:absolute;right:0;top:100%;min-width:180px;display:grid;gap:4px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);box-shadow:0 8px 20px #0004}
 .nav-account-items a{padding:8px 10px}
 .nav-account:not([open]) .nav-account-items{display:none}
-@media(max-width:1060px){.nav-account-items{position:static;box-shadow:none}.nav-links.open{max-height:calc(100dvh - 64px);overflow:auto}}
+@media(max-width:1240px){.nav-account-items{position:static;box-shadow:none}.nav-links.open{max-height:calc(100dvh - 64px);overflow:auto}}
+
+#ta-forum-bell[hidden]{display:none!important}#ta-forum-bell{display:inline-flex;align-items:center;gap:4px;min-height:32px}#ta-forum-bell-count{font-size:11px;color:var(--accent)}
