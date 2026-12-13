@@ -1234,10 +1234,11 @@
   // ================= TRADES TABLE + DRAWER =================
   function renderTrades(){
     const filtered = getFilteredTrades();
-    bodyEl.innerHTML = renderFilterBar() + (filtered.length ? `<div class="tj-panelcard tj-table-wrap"><table class="tj-table" id="tj-trades-table">
+    bodyEl.innerHTML = renderFilterBar() + (!readOnlyMode&&window.TJTerminal?'<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button type="button" id="tj-export-filtered" class="tj-btn">CSV ექსპორტი · '+filtered.length+'</button></div>':'') + (filtered.length ? `<div class="tj-panelcard tj-table-wrap"><table class="tj-table" id="tj-trades-table">
       <thead><tr><th>თარიღი</th><th>დრო</th><th>ინსტრ.</th><th>მიმართ.</th><th>Setup</th><th>ბაზრის ტიპი</th><th>სესია</th><th>რისკი $ / %</th><th>R</th><th>Points</th><th>P&L $</th><th>შედეგი</th></tr></thead>
       <tbody></tbody></table></div>` : `<div style="padding:40px 0; text-align:center; color:var(--tj-text2); font-size:13px;">${trades.length ? 'ფილტრით ვერაფერი მოიძებნა.' : 'ჯერ არცერთი ტრეიდი არ დამატებულა. დაამატეთ "ახალი ტრეიდი" გვერდიდან.'}</div>`);
     wireFilterBar(renderTrades);
+    const exportBtn=bodyEl.querySelector('#tj-export-filtered');if(exportBtn)exportBtn.onclick=()=>TJTerminal.download(filtered);
     const tbody = bodyEl.querySelector('#tj-trades-table tbody');
     if (!tbody) return;
     tbody.innerHTML = filtered.map(t => `
@@ -1278,6 +1279,7 @@
         ${hasUsd(t) ? `<div><div style="font-size:11px; color:var(--tj-text3);">P&L</div><div class="tj-mono" style="font-size:20px; font-weight:600; color:${num(t.pnlUsd)>=0?'var(--tj-green)':'var(--tj-red)'};">${fmtUsd(num(t.pnlUsd))}</div></div>` : ''}
       </div>
       ${window.TJTerminal?TJTerminal.tradeReview(t):''}
+      ${!readOnlyMode&&/^(?:ES|MES)(?:[HMUZ]\\d{1,4}|1!)?$/i.test(String(t.instrument||'').trim())&&/^\\d{4}-\\d{2}-\\d{2}$/.test(t.date||'')?`<a class="tj-btn jt-review-link" href="/backtest/?journalDate=${encodeURIComponent(t.date)}">დღის ES Replay-ის გახსნა →</a>`:''}
       <div class="tj-drawer-row"><span>Entry</span><span>${escapeHtml(t.entryPrice||'-')}</span></div>
       <div class="tj-drawer-row"><span>Exit</span><span>${t.exitPrice||'-'}</span></div>
       <div class="tj-drawer-row"><span>Stop Loss</span><span>${t.stopPrice||'-'}</span></div>
