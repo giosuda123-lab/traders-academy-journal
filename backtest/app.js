@@ -13,10 +13,12 @@ function loadEarlier(){
 }
 let revealCache=null,researchMode=false,allReplayDates=[],allRthDates=[],dayEmaSeed=null,filterRequest=0,filterActive=false;
 const labQuery=new URLSearchParams(location.search);
-const labDate=labQuery.get('labDate')||'',labTime=labQuery.get('labTime')||'';
+const journalDate=labQuery.get('journalDate')||'';
+const labDate=labQuery.get('labDate')||journalDate,labTime=labQuery.get('labTime')||'';
+const journalPreviewRequested=Boolean(journalDate&&!labQuery.get('labDate'));
 let labPreview=false,labInitialSeek=false;
 // Preserve the original 78-bar Strategy Lab result session; ordinary Replay/Research uses 81 bars.
-function replayRthEnd(){return labPreview?960:975;}
+function replayRthEnd(){return labPreview&&!journalPreviewRequested?960:975;}
 function labMinute(value){const m=/^(\d{2}):(\d{2})$/.exec(value);if(!m||+m[1]>23||+m[2]>59)return null;return +m[1]*60+ +m[2];}
 
 function revealed(){
@@ -89,11 +91,12 @@ worker.onmessage=({data})=>{
     const saved=JSON.parse(localStorage.getItem(userKey)||'{}');
     labPreview=/^\d{4}-\d{2}-\d{2}$/.test(labDate)&&data.rthDates.includes(labDate);
     labInitialSeek=labPreview&&!visual;
+    if(journalPreviewRequested&&!labPreview&&!visual){historyFail('ჟურნალის თარიღზე ES-ის RTH ისტორია არ მოიძებნა. გახსენით ჩვეულებრივი Replay.');return;}
     if(visual){if(!data.rthDates.includes(visual.initialDate)){say('Visual Backtest: historical date unavailable');return}labPreview=true;researchMode=visual.mode==='inspect';$('researchMode').value=researchMode?'research':'replay';document.documentElement.dataset.research=researchMode?'yes':'no';}
     $('date').value=visual?visual.initialDate:labPreview?labDate:data.dates.includes(saved.date)?saved.date:data.dates.find(d=>data.rthDates.includes(d))||data.dates[0];
     $('session').value=labPreview?'RTH':saved.session||'RTH';
     $('frame').value=visual?(visual.sub?'1':['1','5','10','15','30'].includes(String(visual.run.params.frame))?String(visual.run.params.frame):'5'):labPreview?'5':saved.frame||'5';
-    if(labPreview){$('labPreviewNotice').hidden=false;$('seekTime').value=labMinute(labTime)!==null?labTime:'09:30';}
+    if(labPreview){$('labPreviewNotice').hidden=false;if(journalPreviewRequested)$('labPreviewNotice').textContent='Trade Journal · იზოლირებული დღის Replay';$('seekTime').value=labMinute(labTime)!==null?labTime:'09:30';}
     if(visual){$('labPreviewNotice').textContent='Python Visual Backtest · isolated';$('session').value='RTH';}
 
     historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
@@ -136,7 +139,7 @@ function openSession(){
   const active=session==='ETH'?rows:rows.filter(([m])=>m>=570&&m<replayRthEnd());
   bars=barsFor(active,+frame);
   const prefix=[userKey,source.name,source.size,source.lastModified,date,session].join(':');
-  key=prefix+(visual?':visual:'+visual.id+':'+visual.mode+':'+(visual.sub?'sub':'main')+':'+(visual.mode==='inspect'?'all':visual.selected?.id||'day'):labPreview?':strategy-lab-preview':'')+(researchMode?':research-v1':':timeline-v1');
+  key=prefix+(visual?':visual:'+visual.id+':'+visual.mode+':'+(visual.sub?'sub':'main')+':'+(visual.mode==='inspect'?'all':visual.selected?.id||'day'):labPreview?(journalPreviewRequested?':journal-preview':':strategy-lab-preview'):'')+(researchMode?':research-v1':':timeline-v1');
   if(!labPreview)localStorage.setItem(userKey,JSON.stringify({date,session,frame}));
   const legacy=researchMode||labPreview?null:localStorage.getItem(prefix+':'+frame);
   state=JSON.parse(localStorage.getItem(key)||legacy||'null')||{...freshReplayCursor(bars),trades:[]};
