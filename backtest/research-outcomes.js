@@ -17,7 +17,7 @@ function normalize(input){
  cfg.conditions.push({id:x.id,offset:x.offset,join:x.join||'AND',not:x.not===true,enabled:x.enabled!==false,params:p})}
  for(const x of input.outcomes){
  if(!Object.hasOwn(outcomes,x.id))throw Error('Unknown outcome');
- const o={id:x.id,reference:x.reference||'cutoff',up:x.up??4,down:x.down??4,n:x.n??12,period:x.period??20,horizon:x.horizon??0,until:x.until??975,window:x.window??5,bar:x.bar??1,price:x.price??1,tie:x.tie||'first'};
+ const val=(k,v)=>Object.hasOwn(x,k)?x[k]:v;const o={id:x.id,reference:x.reference||'cutoff',up:val('up',4),down:val('down',4),n:val('n',12),period:val('period',20),horizon:val('horizon',0),until:val('until',975),window:val('window',5),bar:val('bar',1),price:val('price',1),tie:x.tie||'first'};
  if(!priceRefIds.includes(o.reference)||!F(o.up)||o.up<=0||o.up>10000||!F(o.down)||o.down<=0||o.down>10000||!F(o.price)||o.price<=0||!Number.isInteger(o.n)||o.n<1||o.n>81||!Number.isInteger(o.period)||o.period<1||o.period>200||!Number.isInteger(o.horizon)||o.horizon< -2||o.horizon>81||!Number.isInteger(o.until)||o.until<START||o.until>END||!Number.isInteger(o.window)||o.window<1||o.window>81||!Number.isInteger(o.bar)||o.bar<1||o.bar>81||!['first','last'].includes(o.tie))throw Error('Invalid outcome parameters');
  if((['irUp','irDown','irFailedUp','irFailedDown'].includes(o.id)||['irHigh','irLow'].includes(o.reference)&&targetIds.includes(o.id))&&o.n>cfg.cutoff)throw Error('Outcome IR must be known at cutoff');
  if(targetIds.includes(o.id)&&o.reference.startsWith('bar')&&o.bar>cfg.cutoff)throw Error('Reference bar must be closed at cutoff');
