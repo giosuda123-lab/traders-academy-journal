@@ -17,7 +17,7 @@ function setup({worker,canOpen,getKey,openDay,clearDays}){
  function save(){try{localStorage.setItem(key(),JSON.stringify(cfg))}catch{}}
  function load(){if(loaded)return;loaded=true;try{const x=JSON.parse(localStorage.getItem(key())||'null');if(x&&Array.isArray(x.conditions))cfg={...fresh(),...x,conditions:x.conditions.filter(c=>Object.hasOwn(registry,c.id)).slice(0,40)}}catch{}}
  function gapNeeded(){return cfg.conditions.some(c=>c.id.startsWith('gap')||c.id==='adr'&&c.params.metric==='ATR')}
- function change(fn,redraw=true){fn();last=null;error='';save();if(redraw)render();else{const s=host.querySelector('[data-message]');if(s)s.textContent=''}}
+ function change(fn,redraw=true){fn();last=null;error='';save();if(redraw)render();else{const s=host.querySelector('[data-message]');if(s)s.textContent='';host.querySelector('[data-last]')?.remove()}}
  function request(action){if(pending)return;if(action==='find'&&gapNeeded()&&!cfg.rawGap){error='გეპის კვლევისთვის მონიშნე მონაცემთა შეზღუდვის დადასტურება.';render();return}pending={id:++seq,action};error='';render();worker.postMessage({advancedResearch:true,id:pending.id,action,config:structuredClone(cfg)})}
  function receive(data){if(!data.advancedResearch)return false;if(!pending||data.id!==pending.id)return true;const action=pending.action;pending=null;if(data.error){error=KA.error(data.error);render();return true}
  if(action==='meta'){registry=Object.fromEntries(data.meta.filters.map(d=>[d.id,KA.localize(d)]));load();render()}
@@ -55,13 +55,13 @@ function setup({worker,canOpen,getKey,openDay,clearDays}){
  (gapNeeded()?'<div class="rl-gap-note"><strong>გეპის მონაცემების შეზღუდვა</strong><p class="rl-muted">ES-ის ისტორია არ შეიცავს კონტრაქტის გადაბმის თარიღებს. გეპში შესაძლოა ხელოვნური ფასის ნახტომიც შედიოდეს.</p><label class="rl-check"><input type="checkbox" data-gap '+(cfg.rawGap?'checked':'')+'> მესმის და მსურს ამ მონაცემებით კვლევა</label><details><summary>გამოსარიცხი თარიღები</summary>'+field('YYYY-MM-DD, მძიმით','<input data-excluded value="'+E(cfg.excludedDates.join(', '))+'">')+'</details></div>':'')+
  '<p class="rl-muted">ფილტრები დასრულებულ დღეებს ამოწმებს. „და“ / „ან“ მუშავდება ზემოდან ქვემოთ. არასრული დღეები გამოირიცხება.</p>'+
  '<div class="mr-footer">'+btn('შესაბამისი დღეების მოძებნა','data-run',true)+btn('ყველა დღე / ფილტრების მოხსნა','data-clear')+'</div>'+
- (last?'<div class="rl-section"><strong>ნაპოვნია '+last.matched+' დღე / '+last.total+' შემოწმებული</strong><p class="rl-muted">არასრული: '+last.incomplete+' · არასაკმარისი მონაცემი: '+last.unknown+' · გამორიცხული: '+last.excluded+'</p>'+(last.matched?btn('გრაფიკზე დაბრუნება','data-open',true):'<p>პირობებს არცერთი დღე არ დაემთხვა. შეცვალე ფილტრები.</p>')+'</div>':'');
+ (last?'<div class="rl-section" data-last><strong>ნაპოვნია '+last.matched+' დღე / '+last.total+' შემოწმებული</strong><p class="rl-muted">არასრული: '+last.incomplete+' · არასაკმარისი მონაცემი: '+last.unknown+' · გამორიცხული: '+last.excluded+'</p>'+(last.matched?btn('გრაფიკზე დაბრუნება','data-open',true):'<p>პირობებს არცერთი დღე არ დაემთხვა. შეცვალე ფილტრები.</p>')+'</div>':'');
  const q=s=>host.querySelector(s);
  const add=id=>{if(cfg.conditions.length>=40)return;change(()=>cfg.conditions.push({id,offset:0,join:'AND',not:false,enabled:true,params:defaults(id)}))};
- q('[data-add]').onclick=()=>add('gap');q('[data-range]').onclick=()=>add('manualTradingRange');
+ q('[data-add]').onclick=()=>add('dayType');q('[data-range]').onclick=()=>add('manualTradingRange');
  q('[data-run]').onclick=()=>request('find');
  q('[data-clear]').onclick=()=>{cfg=fresh();save();last=null;dlg.close();clearDays?.()};
- q('[data-open]')?.addEventListener('click',()=>{dlg.close();openDay(last.rows[0].date,last.rows)});
+ q('[data-open]')?.addEventListener('click',()=>{if(!last?.rows.length)return;dlg.close();openDay(last.rows[0].date,last.rows)});
  host.querySelectorAll('[data-date]').forEach(el=>el.oninput=()=>change(()=>cfg[el.dataset.date]=el.value,false));
  const g=q('[data-gap]');if(g)g.onchange=()=>change(()=>cfg.rawGap=g.checked);
  const ex=q('[data-excluded]');if(ex)ex.oninput=()=>change(()=>cfg.excludedDates=ex.value.split(',').map(x=>x.trim()).filter(Boolean),false);
