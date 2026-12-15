@@ -12,7 +12,7 @@ function normalize(input){
  if(!['predictive','descriptive'].includes(cfg.mode)||!Number.isInteger(cfg.cutoff)||cfg.cutoff<0||cfg.cutoff>80)throw Error('Invalid mode / cutoff (0–80 closed bars)');
  if((cfg.from&&!/^\d{4}-\d{2}-\d{2}$/.test(cfg.from))||(cfg.to&&!/^\d{4}-\d{2}-\d{2}$/.test(cfg.to))||(cfg.from&&cfg.to&&cfg.from>cfg.to))throw Error('Invalid date range');
  if(!Array.isArray(input.conditions)||input.conditions.length>40||!Array.isArray(input.outcomes)||!input.outcomes.length||input.outcomes.length>5)throw Error('Maximum 40 conditions / 5 outcomes');
- for(const x of input.conditions){const d=registry[x.id];if(!d||!Number.isInteger(x.offset)||x.offset>0||x.offset< -30||!['AND','OR'].includes(x.join||'AND'))throw Error('Invalid condition');
+ for(const x of input.conditions){const d=Object.hasOwn(registry,x.id)?registry[x.id]:null;if(!d||!Number.isInteger(x.offset)||x.offset>0||x.offset< -30||!['AND','OR'].includes(x.join||'AND'))throw Error('Invalid condition');
  const p=R.params(d,x.params);if(x.enabled!==false&&cfg.mode==='predictive'&&x.offset===0&&d.at(p)>cfg.cutoff)throw Error(d.label+' requires '+d.at(p)+' completed bars; cutoff is '+cfg.cutoff+'. Use D-1 or later cutoff.');
  cfg.conditions.push({id:x.id,offset:x.offset,join:x.join||'AND',not:x.not===true,enabled:x.enabled!==false,params:p})}
  for(const x of input.outcomes){
@@ -23,6 +23,7 @@ function normalize(input){
  if(targetIds.includes(o.id)&&o.reference.startsWith('bar')&&o.bar>cfg.cutoff)throw Error('Reference bar must be closed at cutoff');
  if(['bullClose','bearClose','highForms','lowForms','irFailedUp','irFailedDown','emaTouch'].includes(o.id)&&o.horizon===-1)throw Error('This outcome does not support next-day horizon');
  if(['bullClose','bearClose'].includes(o.id)&&o.horizon!==0)throw Error('Daily close requires session-end horizon');
+ if(o.horizon>0&&cfg.cutoff+o.horizon>BARS)throw Error('Requested bars exceed remaining RTH session');
  if(o.horizon===-2&&o.until<=START+cfg.cutoff*5)throw Error('End time must be after cutoff');
  cfg.outcomes.push(o)}
  return cfg;
@@ -36,7 +37,7 @@ function result(env,d,o,cfg){
  const begin=START+cfg.cutoff*5,end=o.horizon===-2?o.until:o.horizon>0?Math.min(END,begin+o.horizon*5):END;
  const missing=reason=>({status:'missing',reason,reference:null,time:null,minutes:null,mfe:null,mae:null,move:null});
  const rows=d.rows.slice(begin-START,end-START).map(r=>({r,date:d.date,minutes:r[0]+1-begin}));
- if(o.horizon===-1){const next=env.sessions[d.i+1];if(!next?.full)return missing('Next complete session unavailable');for(const r of next.rows)rows.push({r,date:next.date,minutes:END-begin+r[0]+1-START})}
+ if(o.horizon===-1){const next=env.sessions[d.i+1];if(!next?.full||cfg.to&&next.date>cfg.to||cfg._excluded.has(next.date))return missing('Next complete session outside eligible date range or unavailable');for(const r of next.rows)rows.push({r,date:next.date,minutes:END-begin+r[0]+1-START})}
  if(!rows.length)return missing('Empty window');
  const prior=env.prev(d),initial=ir(d,o.n),bar=d.bars[o.bar-1];
  const anchor=cfg.cutoff?d.bars[cfg.cutoff-1].c:d.o;
@@ -83,7 +84,7 @@ function run(env,input,options={}){
  const cfg=normalize(input);cfg._excluded=new Set(cfg.excludedDates);
  const active=cfg.conditions.filter(x=>x.enabled),rows=[],baseline=[];let incomplete=0,unknown=0,total=0,excluded=0;
  for(const d of env.sessions){
- if(cfg.from&&d.date<cfg.from||cfg.to&&d.date>cfg.to)continue;total++;if(cfg._excluded.has(d.date)){excluded++;continue}if(!d.full){incomplete++;continue}
+ if(cfg.from&&d.date<cfg.from||cfg.to&&d.date>cfg.to||options.cohort&&!options.cohort.has(d.date))continue;total++;if(cfg._excluded.has(d.date)){excluded++;continue}if(!d.full){incomplete++;continue}
  const checks=active.map(x=>condition(env,d,x,cfg));if(checks.some(x=>x===null)){unknown++;continue}
  // Ordered, left-to-right AND/OR; unknown is never false, not even with NOT.
  let matched=checks.length?checks[0]:true;for(let i=1;i<checks.length;i++)matched=active[i].join==='OR'?matched||checks[i]:matched&&checks[i];
@@ -96,11 +97,11 @@ function run(env,input,options={}){
  const group=key=>{const m=new Map();for(const r of rows){const k=key(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m].map(([label,a])=>({label,n:a.length,stats:cfg.outcomes.map((_,i)=>stats(a,i))}))};
  const band=(v,lo,hi)=>!F(v)?'Unavailable':v<lo?'Low':v>hi?'High':'Normal';
  delete cfg._excluded;
- return {version:R.VERSION,config:cfg,total,incomplete,unknown,excluded,eligible:baseline.length,matched:rows.length,frequency:baseline.length?100*rows.length/baseline.length:null,summaries,rows:options.compact?[]:rows,groups:options.compact?{}:{year:group(r=>r.date.slice(0,4)),month:group(r=>r.date.slice(0,7)),weekday:group(r=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(r.date+'T00:00:00Z').getUTCDay()]),gap:group(r=>band(Math.abs(r.context.gap??NaN),2,10)),volatility:group(r=>band(r.context.volatility,75,125)),opening:group(r=>band(r.context.openingRatio,35,65))},data:env.metadata};
+ return {version:R.VERSION,config:cfg,total,incomplete,unknown,excluded,eligible:baseline.length,matched:rows.length,frequency:baseline.length?100*rows.length/baseline.length:null,eligibleDates:options.cohortDates?baseline.map(r=>r.date):undefined,summaries,rows:options.compact?[]:rows,groups:options.compact?{}:{year:group(r=>r.date.slice(0,4)),month:group(r=>r.date.slice(0,7)),weekday:group(r=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(r.date+'T00:00:00Z').getUTCDay()]),gap:group(r=>band(Math.abs(r.context.gap??NaN),2,10)),volatility:group(r=>band(r.context.volatility,75,125)),opening:group(r=>band(r.context.openingRatio,35,65))},data:env.metadata};
 }
 function impact(env,cfg){
- const a=normalize(cfg),base=run(env,a,{compact:true}),summary=(label,r)=>({label,eligible:r.eligible,matched:r.matched,summaries:r.summaries});
- return [summary('All enabled',base),...a.conditions.flatMap((c,i)=>c.enabled?[(()=>{const x=structuredClone(a);x.conditions[i].enabled=false;return summary('Without D'+c.offset+' '+registry[c.id].label,run(env,x,{compact:true}))})()]:[])];
+ const a=normalize(cfg),base=run(env,a,{compact:true,cohortDates:true}),cohort=new Set(base.eligibleDates),summary=(label,r)=>({label,eligible:r.eligible,matched:r.matched,summaries:r.summaries});
+ return [summary('All enabled',base),...a.conditions.flatMap((c,i)=>c.enabled?[(()=>{const x=structuredClone(a);x.conditions[i].enabled=false;return summary('Without D'+c.offset+' '+registry[c.id].label,run(env,x,{compact:true,cohort}))})()]:[])];
 }
 function sweep(env,cfg,spec){
  const a=normalize(cfg),i=spec.index;if(!Number.isInteger(i)||!a.conditions[i]||!Array.isArray(spec.values)||!spec.values.length||spec.values.length>30)throw Error('Sweep limit 30 values');
