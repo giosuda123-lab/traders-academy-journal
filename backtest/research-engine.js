@@ -11,7 +11,7 @@ const registry={};
 function add(id,category,label,description,params,at,calc){registry[id]={id,category,label,description,params,at,calc,requirements:'Complete 405-minute RTH; prior complete sessions where needed'}}
 function metric(id,cat,label,desc,params,at,calc,defaultValue=50,defaultOp='gte'){
  add(id,cat,label,desc,[...params,S('op','შედარება',defaultOp,[['gte','≥'],['lte','≤'],['eq','='],['gt','>'],['lt','<']]),N('value','ზღვარი',defaultValue,-1000000,1000000,.01)],at,(c,p)=>{
- const x=calc(c,p);if(!F(x))return null;return {gte:x>=p.value,lte:x<=p.value,eq:Math.abs(x-p.value)<1e-9,gt:x>p.value,lt:x<p.value}[p.op];
+ const x=calc(c,p);if(x===false)return false;if(!F(x))return null;return {gte:x>=p.value,lte:x<=p.value,eq:Math.abs(x-p.value)<1e-9,gt:x>p.value,lt:x<p.value}[p.op];
  });
 }
 const open=()=>0,full=()=>BARS,opening=p=>p.n;
@@ -58,12 +58,12 @@ add('gap','Gap','Gap direction / structure','Unverified continuous ES gaps; requ
  case'withPriorBody':case'againstPriorBody':return s!==0&&Math.sign(a.c-a.o)!==0&&(p.mode==='withPriorBody'?s===Math.sign(a.c-a.o):s!==Math.sign(a.c-a.o));default:return null}
 });
 metric('gapSize','Gap','Gap size','Signed or absolute gap, prior close denominator. ATR = simple mean prior true ranges.',[S('unit','ერთეული','points',['points','ticks','percent','prevRange%','ADR%','ATR×']),S('sign','მნიშვნელობა','absolute',['absolute','signed']),N('period','ADR / ATR period',8,1,60)],open,(c,p)=>{
- const x=gap(c);if(x===null)return null;const v=p.sign==='absolute'?Math.abs(x):x,a=c.prev(c.d);if(p.unit==='points')return v;if(p.unit==='ticks')return v/.25;if(p.unit==='percent')return pct(v,a.c);if(p.unit==='prevRange%')return pct(v,a.size);if(p.unit==='ADR%')return pct(v,c.adr(c.d,p.period));const den=c.atr(c.d,p.period);return den>0?v/den:null
+ const x=gap(c);if(x===null)return null;const v=p.sign==='absolute'?Math.abs(x):x,a=c.prev(c.d);if(p.unit==='points')return v;if(p.unit==='ticks')return v/.25;if(p.unit==='percent')return pct(v,a.c);if(p.unit==='prevRange%')return pct(v,a.size);if(p.unit==='ADR%')return pct(v,c.adr(c.d,p.period));const den=c.prior(c.d,p.period)?.every(x=>!c.excluded.has(x.date))?c.atr(c.d,p.period):null;return den>0?v/den:null
 },1);
 metric('gapFill','Gap','Gap fill % by N bars','Maximum movement toward prior close, capped at 100%. Zero gap undefined.',[N('n','ბარები',12,1,81)],opening,(c,p)=>{const v=gap(c),a=ir(c.d,p.n);return v===null||v===0||!a?null:Math.min(100,pct(Math.max(0,v>0?c.d.o-a.l:a.h-c.d.o),Math.abs(v)))},100);
 for(const [id,label] of Object.entries({close:'Close containment %',full:'Full candle containment %',overlap:'Mean candle overlap %',upper:'Upper excursion %',lower:'Lower excursion %',endInside:'Session close inside (1/0)',touchHigh:'IR high touches',touchLow:'IR low touches',midCross:'Midpoint close crosses',outsideRun:'Max consecutive outside closes',returnBars:'Fastest close breakout return (bars)',dayRatio:'Daily range / IR %'})){
  const lower=['upper','lower','outsideRun','returnBars','dayRatio'].includes(id);
- metric('ir_'+id,'Trading Range',label,'Bars after first N only, inclusive boundaries. Zero IR undefined. No return = missing for return metric.',[nBars,S('episodes','Touch count','episode',[['episode','continuous episode'],['each','each bar']])],full,(c,p)=>irStats(c.d,p.n,p.episodes==='episode')?.[id]??null,id==='endInside'?1:lower?25:80,id==='endInside'?'eq':lower?'lte':'gte');
+ metric('ir_'+id,'Trading Range',label,'Bars after first N only, inclusive boundaries. Zero IR undefined. No return = missing for return metric.',[nBars,S('episodes','Touch count','episode',[['episode','continuous episode'],['each','each bar']])],full,(c,p)=>{const a=irStats(c.d,p.n,p.episodes==='episode');return !a?null:id==='returnBars'&&a[id]===null?false:a[id]},id==='endInside'?1:lower?25:80,id==='endInside'?'eq':lower?'lte':'gte');
 }
 metric('openingRange','Opening','Opening range size','First N completed 5m bars; ADR excludes current session.',[N('n','ბარები',18,1,81),S('unit','ერთეული','ADR%',['points','ADR%','prevRange%']),N('period','ADR sessions',8,1,60)],opening,(c,p)=>{const a=ir(c.d,p.n);return !a?null:p.unit==='points'?a.h-a.l:pct(a.h-a.l,p.unit==='ADR%'?c.adr(c.d,p.period):c.prev(c.d)?.size)},51,'lte');
 const body=x=>pct(Math.abs(x.c-x.o),x.h-x.l),loc=x=>pct(x.c-x.l,x.h-x.l),dir=(x,s)=>s==='bull'?x.c>x.o:x.c<x.o;
@@ -107,7 +107,7 @@ metric('extreme','Time','High / Low of day bar number','Final extreme available 
 add('weekday','Time','Day of week','NY session date.',[S('day','დღე','1',[['1','Monday'],['2','Tuesday'],['3','Wednesday'],['4','Thursday'],['5','Friday']])],open,(c,p)=>new Date(c.d.date+'T00:00:00Z').getUTCDay()===Number(p.day));
 function timeRange(d,start,end){const a=d.allRows.filter(r=>r[0]>=start&&r[0]<end);return end>start&&a.length===end-start&&a.every((r,i)=>r[0]===start+i)?{h:Math.max(...a.map(r=>r[2])),l:Math.min(...a.map(r=>r[3]))}:null}
 metric('timeRange','Time','Custom NY time range size','Minute of day; pre-open uses ETH if present. Missing minutes invalid.',[N('start','Start NY minute',540,0,974),N('end','End NY minute',600,1,975)],p=>Math.max(0,Math.ceil((p.end-START)/5)),(c,p)=>{const a=timeRange(c.d,p.start,p.end);return a?a.h-a.l:null});
-function params(def,p={}){const out={};for(const x of def.params){const v=p[x.key]??x.value;if(x.type==='number'){if(typeof v!=='number'||!F(v)||v<x.min||v>x.max||(x.step===1&&!Number.isInteger(v)))throw Error(def.label+': '+x.label)}else if(!x.options.some(a=>a[0]===v))throw Error(def.label+': '+x.label);out[x.key]=v}if(def.id==='timeRange'&&out.end<=out.start)throw Error('Time range end must be after start');return out}
+function params(def,p={}){const out={};for(const x of def.params){const v=Object.hasOwn(p,x.key)?p[x.key]:x.value;if(x.type==='number'){if(typeof v!=='number'||!F(v)||v<x.min||v>x.max||(x.step===1&&!Number.isInteger(v)))throw Error(def.label+': '+x.label)}else if(!x.options.some(a=>a[0]===v))throw Error(def.label+': '+x.label);out[x.key]=v}if(def.id==='timeRange'&&out.end<=out.start)throw Error('Time range end must be after start');return out}
 const api={VERSION,START,END,BARS,registry,build,ir,irStats,gap,mean,pct,params,add,metric,helpers:{N,S,open,full,opening,range,inside,outside,maxRun,timeRange}};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MarketResearch=api;
 })(typeof self!=='undefined'?self:globalThis);
