@@ -7,11 +7,11 @@ const {START,END,BARS,registry,mean,ir}=R,F=Number.isFinite;
 const outcomes={bullClose:'Bull daily close',bearClose:'Bear daily close',gapFill:'Gap fill after cutoff',prevHigh:'Previous high reached',prevLow:'Previous low reached',irUp:'IR breakout up',irDown:'IR breakout down',irFailedUp:'IR failed breakout up',irFailedDown:'IR failed breakout down',emaTouch:'EMA touch (completed 5m)',upFirst:'X points up before Y down',downFirst:'Y points down before X up',targetUp:'Up target reached',targetDown:'Down target reached',highForms:'High of day forms in window',lowForms:'Low of day forms in window',closeUp:'Window closes above reference',closeDown:'Window closes below reference'};
 const priceRefIds=['cutoff','open','prevHigh','prevLow','prevClose','irHigh','irLow','barOpen','barClose','barHigh','barLow','custom'];
 const targetIds=['upFirst','downFirst','targetUp','targetDown','closeUp','closeDown'];
-function normalize(input){
+function normalize(input,manual=false){
  const cfg={name:String(input.name||'Research').slice(0,120),mode:input.mode,cutoff:input.cutoff,from:input.from||'',to:input.to||'',rawGap:input.rawGap===true,excludedDates:Array.isArray(input.excludedDates)?[...new Set(input.excludedDates.filter(x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)))].slice(0,1000):[],conditions:[],outcomes:[]};
  if(!['predictive','descriptive'].includes(cfg.mode)||!Number.isInteger(cfg.cutoff)||cfg.cutoff<0||cfg.cutoff>80)throw Error('Invalid mode / cutoff (0–80 closed bars)');
  if((cfg.from&&!/^\d{4}-\d{2}-\d{2}$/.test(cfg.from))||(cfg.to&&!/^\d{4}-\d{2}-\d{2}$/.test(cfg.to))||(cfg.from&&cfg.to&&cfg.from>cfg.to))throw Error('Invalid date range');
- if(!Array.isArray(input.conditions)||input.conditions.length>40||!Array.isArray(input.outcomes)||!input.outcomes.length||input.outcomes.length>5)throw Error('Maximum 40 conditions / 5 outcomes');
+ if(!Array.isArray(input.conditions)||input.conditions.length>40||!Array.isArray(input.outcomes)||(!manual&&!input.outcomes.length)||input.outcomes.length>5)throw Error('Maximum 40 conditions / 5 outcomes');
  for(const x of input.conditions){const d=Object.hasOwn(registry,x.id)?registry[x.id]:null;if(!d||!Number.isInteger(x.offset)||x.offset>0||x.offset< -30||!['AND','OR'].includes(x.join||'AND'))throw Error('Invalid condition');
  const p=R.params(d,x.params);if(x.enabled!==false&&cfg.mode==='predictive'&&x.offset===0&&d.at(p)>cfg.cutoff)throw Error(d.label+' requires '+d.at(p)+' completed bars; cutoff is '+cfg.cutoff+'. Use D-1 or later cutoff.');
  cfg.conditions.push({id:x.id,offset:x.offset,join:x.join||'AND',not:x.not===true,enabled:x.enabled!==false,params:p})}
@@ -89,6 +89,20 @@ function chartAudit(env,d,cfg){
  for(const n of ns){const x=ir(d,n);if(x){add('IR '+n+' H',x.h,START+n*5);add('IR '+n+' L',x.l,START+n*5)}}
  return {levels,cutoff:START+cfg.cutoff*5};
 }
+function findSessions(env,input){
+ const cfg=normalize({...input,mode:'descriptive',cutoff:0,outcomes:[]},true);
+ cfg._excluded=new Set(cfg.excludedDates);
+ const active=cfg.conditions.filter(c=>c.enabled),rows=[];let total=0,incomplete=0,unknown=0,excluded=0;
+ if(active.some(c=>c.id.startsWith('gap')||c.id==='adr'&&c.params.metric==='ATR')&&!cfg.rawGap)throw Error('Raw gap research requires explicit consent');
+ for(const d of env.sessions){
+ if(cfg.from&&d.date<cfg.from||cfg.to&&d.date>cfg.to)continue;
+ total++;if(cfg._excluded.has(d.date)){excluded++;continue}if(!d.full){incomplete++;continue}
+ const checks=active.map(c=>condition(env,d,c,cfg));if(checks.some(x=>x===null)){unknown++;continue}
+ let match=checks.length?checks[0]:true;for(let i=1;i<checks.length;i++)match=active[i].join==='OR'?match||checks[i]:match&&checks[i];
+ if(match){const chart=chartAudit(env,d,cfg);delete chart.cutoff;rows.push({date:d.date,chart,outcomes:[]})}
+ }
+ return {rows,total,incomplete,unknown,excluded,matched:rows.length};
+}
 function run(env,input,options={}){
  const cfg=normalize(input);cfg._excluded=new Set(cfg.excludedDates);
  const active=cfg.conditions.filter(x=>x.enabled),rows=[],baseline=[];
@@ -155,6 +169,6 @@ function walkForward(env,cfg,spec){
 }
 const presets={strict:[90,10,true],standard:[80,25,false],broad:[65,50,false]};
 function trPreset(name,offset=-1){const p=presets[name];if(!p)throw Error('Unknown preset');return [['ir_close','gte',p[0]],['ir_upper','lte',p[1]],['ir_lower','lte',p[1]],...(p[2]?[['ir_endInside','eq',1]]:[])].map(([id,op,value])=>({id,offset,join:'AND',enabled:true,not:false,params:{n:12,episodes:'episode',op,value}}))}
-Object.assign(R,{outcomes,priceRefIds,normalize,run,impact,sweep,walkForward,trPreset,stats});
+Object.assign(R,{outcomes,priceRefIds,normalize,run,findSessions,impact,sweep,walkForward,trPreset,stats});
 if(typeof module!=='undefined'&&module.exports)module.exports=R;
 })(typeof self!=='undefined'?self:globalThis);
