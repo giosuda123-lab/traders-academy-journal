@@ -128,7 +128,7 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  const reset=host.querySelector('[data-reset]');if(reset)reset.onclick=()=>change(()=>{cfg=fresh();activeDay=0;expanded.clear()},true);
  const g=host.querySelector('[data-group]');if(g)g.onchange=()=>{group=g.value;render()};
  host.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page+=Number(b.dataset.page);render()});
- host.querySelectorAll('[data-chart]').forEach(b=>b.onclick=()=>{dlg.close();openDay(b.dataset.chart,result.rows.map(r=>r.date))});
+ host.querySelectorAll('[data-chart]').forEach(b=>b.onclick=()=>{dlg.close();openDay(b.dataset.chart,result.rows)});
  host.querySelectorAll('[data-replay]').forEach(b=>b.onclick=()=>openReplay(b.dataset.replay,result.config.cutoff));
  const impact=host.querySelector('[data-impact]');if(impact)impact.onclick=()=>request('impact');
  for(const [attr,set] of [['sweep-index',v=>{sweepIndex=Number(v);render()}],['sweep-key',v=>sweepKey=v],['sweep-values',v=>sweepValues=v],['sweep-index2',v=>{sweepIndex2=Number(v);render()}],['sweep-key2',v=>sweepKey2=v],['sweep-values2',v=>sweepValues2=v],['holdout',v=>holdout=v],['train',v=>trainSessions=Number(v)],['test',v=>testSessions=Number(v)],['min-sample',v=>{minSample=Math.max(1,Number(v)||30);render()}]]){const el=host.querySelector('[data-'+attr+']');if(el)el.onchange=()=>set(el.value)}
