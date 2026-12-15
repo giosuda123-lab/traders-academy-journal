@@ -82,13 +82,16 @@ function stats(rows,idx){const a=rows.map(r=>r.outcomes[idx]),count=k=>a.filter(
 }
 function run(env,input,options={}){
  const cfg=normalize(input);cfg._excluded=new Set(cfg.excludedDates);
- const active=cfg.conditions.filter(x=>x.enabled),rows=[],baseline=[];let incomplete=0,unknown=0,total=0,excluded=0;
+ const active=cfg.conditions.filter(x=>x.enabled),rows=[],baseline=[];
+ const outcomeCache=options.outcomeCache,cacheKey=JSON.stringify([cfg.cutoff,cfg.outcomes,cfg.rawGap,cfg.excludedDates,cfg.to]);
+ let cached=outcomeCache?.get(cacheKey);if(outcomeCache&&!cached){cached=new Map();outcomeCache.set(cacheKey,cached)}let incomplete=0,unknown=0,total=0,excluded=0;
  for(const d of env.sessions){
  if(cfg.from&&d.date<cfg.from||cfg.to&&d.date>cfg.to||options.cohort&&!options.cohort.has(d.date))continue;total++;if(cfg._excluded.has(d.date)){excluded++;continue}if(!d.full){incomplete++;continue}
  const checks=active.map(x=>condition(env,d,x,cfg));if(checks.some(x=>x===null)){unknown++;continue}
  // Ordered, left-to-right AND/OR; unknown is never false, not even with NOT.
  let matched=checks.length?checks[0]:true;for(let i=1;i<checks.length;i++)matched=active[i].join==='OR'?matched||checks[i]:matched&&checks[i];
- const r={date:d.date,checks,availability:active.map(x=>({offset:x.offset,date:env.sessions[d.i+x.offset].date,bar:registry[x.id].at(x.params)})),outcomes:cfg.outcomes.map(o=>result(env,d,o,cfg))};
+ const r={date:d.date,checks,availability:active.map(x=>({offset:x.offset,date:env.sessions[d.i+x.offset].date,bar:registry[x.id].at(x.params)})),outcomes:cached?.get(d.date)||cfg.outcomes.map(o=>result(env,d,o,cfg))};
+ if(cached&&!cached.has(d.date))cached.set(d.date,r.outcomes);
  const adr=env.adr(d,8),g=R.gap({...env,d,rawGap:cfg.rawGap,excluded:cfg._excluded}),opening=ir(d,18);
  r.context={gap:g,adr,volatility:adr>0?100*d.size/adr:null,openingRatio:adr>0?100*(opening.h-opening.l)/adr:null};
  baseline.push(r);if(matched)rows.push(r);
@@ -100,20 +103,49 @@ function run(env,input,options={}){
  return {version:R.VERSION,config:cfg,total,incomplete,unknown,excluded,eligible:baseline.length,matched:rows.length,frequency:baseline.length?100*rows.length/baseline.length:null,eligibleDates:options.cohortDates?baseline.map(r=>r.date):undefined,summaries,rows:options.compact?[]:rows,groups:options.compact?{}:{year:group(r=>r.date.slice(0,4)),month:group(r=>r.date.slice(0,7)),weekday:group(r=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(r.date+'T00:00:00Z').getUTCDay()]),gap:group(r=>band(Math.abs(r.context.gap??NaN),2,10)),volatility:group(r=>band(r.context.volatility,75,125)),opening:group(r=>band(r.context.openingRatio,35,65))},data:env.metadata};
 }
 function impact(env,cfg){
- const a=normalize(cfg),base=run(env,a,{compact:true,cohortDates:true}),cohort=new Set(base.eligibleDates),summary=(label,r)=>({label,eligible:r.eligible,matched:r.matched,summaries:r.summaries});
- return [summary('All enabled',base),...a.conditions.flatMap((c,i)=>c.enabled?[(()=>{const x=structuredClone(a);x.conditions[i].enabled=false;return summary('Without D'+c.offset+' '+registry[c.id].label,run(env,x,{compact:true,cohort}))})()]:[])];
+ const a=normalize(cfg),outcomeCache=new Map(),base=run(env,a,{compact:true,cohortDates:true,outcomeCache}),cohort=new Set(base.eligibleDates),summary=(label,r)=>({label,eligible:r.eligible,matched:r.matched,summaries:r.summaries});
+ return [summary('All enabled',base),...a.conditions.flatMap((c,i)=>c.enabled?[(()=>{const x=structuredClone(a);x.conditions[i].enabled=false;return summary('Without D'+c.offset+' '+registry[c.id].label,run(env,x,{compact:true,cohort,outcomeCache}))})()]:[])];
+}
+function sweepConfigs(a,spec){
+ function axis(x){if(!x||!Number.isInteger(x.index)||!a.conditions[x.index]?.enabled||!Array.isArray(x.values)||!x.values.length||x.values.length>30||x.values.some(v=>!F(v)))throw Error('Select an enabled numeric condition and 1–30 numeric values');
+ const p=registry[a.conditions[x.index].id].params.find(p=>p.key===x.key&&p.type==='number');if(!p)throw Error('Invalid sweep parameter');
+ if(x.values.some(v=>v<p.min||v>p.max||p.step===1&&!Number.isInteger(v)))throw Error('Sweep value outside parameter bounds: '+p.label);return {...x,values:[...new Set(x.values)]}}
+ const x=axis(spec),y=spec.axis2?axis(spec.axis2):null;if(y&&x.index===y.index&&x.key===y.key)throw Error('Choose distinct parameters');
+ if(x.values.length*(y?.values.length||1)>100)throw Error('Maximum 100 parameter combinations');
+ const configs=[];for(const v of x.values)for(const w of y?.values||[null]){const c=structuredClone(a);c.conditions[x.index].params[x.key]=v;if(y)c.conditions[y.index].params[y.key]=w;configs.push({value:v,value2:w,config:c})}
+ return configs;
 }
 function sweep(env,cfg,spec){
- const a=normalize(cfg),i=spec.index;if(!Number.isInteger(i)||!a.conditions[i]||!Array.isArray(spec.values)||!spec.values.length||spec.values.length>30)throw Error('Sweep limit 30 values');
- const c=a.conditions[i],p=registry[c.id].params.find(x=>x.key===spec.key&&x.type==='number');if(!p||!c.enabled)throw Error('Select an enabled numeric parameter');
- const hold=spec.holdout||'';if(hold&&(!/^\d{4}-\d{2}-\d{2}$/.test(hold)||a.from&&hold<=a.from||a.to&&hold>a.to))throw Error('Holdout must split selected date range');
- return spec.values.map(v=>{const x=structuredClone(a);x.conditions[i].params[spec.key]=v;const base=run(env,x,{compact:true});let train=null,test=null;
- if(hold){const day=new Date(hold+'T00:00:00Z');day.setUTCDate(day.getUTCDate()-1);const end=day.toISOString().slice(0,10);train=run(env,{...x,to:end},{compact:true});test=run(env,{...x,from:hold},{compact:true})}
- return {value:v,eligible:base.eligible,matched:base.matched,summaries:base.summaries,train:train&&{matched:train.matched,summaries:train.summaries},test:test&&{matched:test.matched,summaries:test.summaries}};
+ const a=normalize(cfg),configs=sweepConfigs(a,spec),outcomeCache=new Map(),hold=spec.holdout||'';
+ if(hold&&(!/^\d{4}-\d{2}-\d{2}$/.test(hold)||a.from&&hold<=a.from||a.to&&hold>a.to))throw Error('Holdout must split selected date range');
+ return configs.map(({value,value2,config:x})=>{
+ const base=run(env,x,{compact:true,outcomeCache});let train=null,test=null;
+ if(hold){const day=new Date(hold+'T00:00:00Z');day.setUTCDate(day.getUTCDate()-1);const end=day.toISOString().slice(0,10);train=run(env,{...x,to:end},{compact:true,outcomeCache});test=run(env,{...x,from:hold},{compact:true,outcomeCache})}
+ return {value,value2,eligible:base.eligible,matched:base.matched,summaries:base.summaries,train:train&&{matched:train.matched,summaries:train.summaries},test:test&&{matched:test.matched,summaries:test.summaries}};
  });
+}
+function walkForward(env,cfg,spec){
+ const a=normalize(cfg),configs=sweepConfigs(a,spec),train=spec.trainSessions,test=spec.testSessions,min=spec.minSample;
+ if(!Number.isInteger(train)||train<30||train>1000||!Number.isInteger(test)||test<5||test>250||!Number.isInteger(min)||min<1||min>1000)throw Error('Walk-forward: train 30–1000, test 5–250, minimum sample 1–1000');
+ const dates=env.sessions.filter(d=>d.full&&(!a.from||d.date>=a.from)&&(!a.to||d.date<=a.to)&&!a.excludedDates.includes(d.date)).map(d=>d.date);
+ const folds=Math.floor((dates.length-train)/test);if(folds<1)throw Error('Not enough complete sessions for a walk-forward fold');
+ if(folds>30||folds*configs.length>400)throw Error('Maximum 30 folds and 400 train comparisons; reduce combinations or date range');
+ const out=[],testRows=[];
+ for(let i=0;i<folds;i++){
+ const start=i*test,trainFrom=dates[start],trainTo=dates[start+train-1],testFrom=dates[start+train],testTo=dates[start+train+test-1],cache=new Map();
+ let best=null;
+ for(const x of configs){const r=run(env,{...x.config,from:trainFrom,to:trainTo},{compact:true,outcomeCache:cache}),s=r.summaries[0];
+ if(s.n<min||s.prob===null)continue;
+ // Select solely by first outcome training probability, ties by larger resolved sample, then input order.
+ if(!best||s.prob>best.summary.prob||s.prob===best.summary.prob&&s.n>best.summary.n)best={...x,summary:s,matched:r.matched}}
+ if(!best){out.push({trainFrom,trainTo,testFrom,testTo,selected:null,reason:'No training combination met minimum resolved sample'});continue}
+ const r=run(env,{...best.config,from:testFrom,to:testTo});testRows.push(...r.rows);
+ out.push({trainFrom,trainTo,testFrom,testTo,value:best.value,value2:best.value2,selected:true,train:best.summary,trainMatched:best.matched,test:r.summaries[0],testMatched:r.matched});
+ }
+ return {folds:out,summary:stats(testRows,0),selection:'First outcome training probability; tie: resolved sample size; non-overlapping test blocks'};
 }
 const presets={strict:[90,10,true],standard:[80,25,false],broad:[65,50,false]};
 function trPreset(name,offset=-1){const p=presets[name];if(!p)throw Error('Unknown preset');return [['ir_close','gte',p[0]],['ir_upper','lte',p[1]],['ir_lower','lte',p[1]],...(p[2]?[['ir_endInside','eq',1]]:[])].map(([id,op,value])=>({id,offset,join:'AND',enabled:true,not:false,params:{n:12,episodes:'episode',op,value}}))}
-Object.assign(R,{outcomes,priceRefIds,normalize,run,impact,sweep,trPreset,stats});
+Object.assign(R,{outcomes,priceRefIds,normalize,run,impact,sweep,walkForward,trPreset,stats});
 if(typeof module!=='undefined'&&module.exports)module.exports=R;
 })(typeof self!=='undefined'?self:globalThis);
