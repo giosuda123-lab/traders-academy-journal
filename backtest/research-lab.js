@@ -1,10 +1,12 @@
 /* UI for the same history worker; never downloads its own dataset. */
 (function(root){
 'use strict';
+const KA=root.ResearchLabKA;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—',p=v=>fmt(v,1)+(Number.isFinite(v)?'%':'');
 const num=v=>v===''?null:Number(v),opt=(v,l,sel)=>'<option value="'+esc(v)+'" '+(String(v)===String(sel)?'selected':'')+'>'+esc(l)+'</option>';
 const btn=(label,attr='',gold=false)=>'<button type="button" '+attr+(gold?' class="gold"':'')+'>'+esc(label)+'</button>';
+const dayName=n=>n===0?'დღეს (D0)':n===-1?'წინა დღე (D-1)':Math.abs(n)+' სავაჭრო დღით ადრე (D'+n+')';
 const field=(label,html)=>'<label class="rl-field"><span>'+esc(label)+'</span>'+html+'</label>';
 const choices=(label,values,value,attr)=>field(label,'<select '+attr+'>'+values.map(x=>Array.isArray(x)?opt(x[0],x[1],value):opt(x,x,value)).join('')+'</select>');
 const input=(label,value,attr,type='number')=>field(label,'<input type="'+type+'" value="'+esc(value)+'" '+attr+'>');
@@ -13,7 +15,7 @@ const stat=(l,v,sub='')=>'<div class="rl-stat"><small>'+esc(l)+'</small><strong>
 const time=b=>{const t=570+b*5;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
 function setup({worker,canOpen,getKey,openDay,openReplay}){
  const dlg=document.getElementById('researchLabDialog'),host=document.getElementById('researchLabContent'),trigger=document.getElementById('advancedResearch');
- let registry={},outcomes={},priceRefs=[],metadata=null,cfg=null,result=null,comparison=null,tab='builder',page=0,group='year',activeDay=0,seq=0,pending=null,expanded=new Set(),search='',selectedFilter='',savedLoaded=false,saved=[],error='';
+ let registry={},outcomes={},priceRefs=[],metadata=null,cfg=null,result=null,comparison=null,tab='builder',page=0,group='year',activeDay=0,seq=0,pending=null,expanded=new Set(),search='',selectedFilter='',savedLoaded=false,saved=[],error='',step=1,advanced=false,category='all';
  const fresh=()=>({name:'ახალი კვლევა',mode:'predictive',cutoff:18,from:'',to:'',rawGap:false,excludedDates:[],conditions:[],outcomes:[{id:'upFirst',reference:'cutoff',up:4,down:4,n:12,period:20,horizon:0,until:975,window:5,bar:1,price:1,tie:'first'}]});
  const storageKey=()=>getKey()+':advanced-research-v1';
  function save(){if(!cfg||!metadata)return;try{localStorage.setItem(storageKey(),JSON.stringify({active:cfg,saved}))}catch{}}
@@ -23,27 +25,46 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  function change(f,redraw=false){f();invalidate();if(redraw)render();else{const note=host.querySelector('[data-stale]');if(note)note.textContent='პარამეტრები განახლდა — გაუშვი კვლევა.';}}
  function defaults(id){const d=registry[id];return Object.fromEntries(d.params.map(x=>[x.key,x.value]))}
  function addCondition(id,offset=activeDay){if(!registry[id])return;if(cfg.conditions.length>=40){message('მაქსიმუმ 40 პირობა',true);return}change(()=>{cfg.conditions.push({id,offset,join:'AND',enabled:true,not:false,params:defaults(id)});expanded.add(cfg.conditions.length-1)},true)}
- function availability(c){const d=registry[c.id];if(!d)return '?';const kind=d.availability;let n=kind.fixed??c.params?.[kind.param];if(kind.level){n=Math.max(Number(c.params.n)||0,['irHigh','irLow'].includes(c.params.level)?c.params.irBars:['timeHigh','timeLow'].includes(c.params.level)?Math.max(0,Math.ceil((c.params.end-570)/5)):0)}if(kind.time)n=Math.max(0,Math.ceil((c.params.end-570)/5));if(kind.openingBreakout)n=Math.max(c.params.n,c.params.irBars);return 'D'+c.offset+' · '+(n===0?'Open':n===81?'16:15 close':'bar '+(n??'?'))}
+ function availability(c){const d=registry[c.id];if(!d)return '?';const kind=d.availability;let n=kind.fixed??c.params?.[kind.param]??d.params.find(x=>x.key===kind.param)?.value;if(kind.level){n=Math.max(Number(c.params.n)||0,['irHigh','irLow'].includes(c.params.level)?c.params.irBars:['timeHigh','timeLow'].includes(c.params.level)?Math.max(0,Math.ceil((c.params.end-570)/5)):0)}if(kind.time)n=Math.max(0,Math.ceil((c.params.end-570)/5));if(kind.openingBreakout)n=Math.max(c.params.n,c.params.irBars);return dayName(c.offset)+' · '+(n===0?'გახსნისას':n===81?'დღის დახურვისას':'ბარი '+(n??'?'))}
  function request(action,extra={}){
- if(pending)return;error='';const id=++seq;pending={id,action};render();
+ if(pending)return;if(action!=='meta'&&gapNeeded()&&!cfg.rawGap){tab='builder';step=2;error='გეპის კვლევისთვის გაეცანი მონაცემების შეზღუდვას და ჩართე შესაბამისი პარამეტრი.';render();return}error='';const id=++seq;pending={id,action};render();
  worker.postMessage({advancedResearch:true,id,action,config:structuredClone(cfg),...extra});
  }
  function receive(data){if(!data.advancedResearch)return false;if(!pending||data.id!==pending.id)return true;const action=pending.action;pending=null;
- if(data.error){error=data.error;render();return true}
- if(action==='meta'){metadata=data.meta;registry=Object.fromEntries(metadata.filters.map(d=>[d.id,d]));outcomes=metadata.outcomes;priceRefs=metadata.priceRefs;load();tab='builder'}
+ if(data.error){error=KA.error(data.error);render();return true}
+ if(action==='meta'){metadata=data.meta;root.ResearchLabEnglish=Object.fromEntries(metadata.filters.map(d=>[d.id,d.label]));registry=Object.fromEntries(metadata.filters.map(d=>[d.id,KA.localize(d)]));outcomes=Object.fromEntries(Object.entries(metadata.outcomes).map(([id,l])=>[id,KA.outcomes[id]||l]));priceRefs=metadata.priceRefs.map(id=>[id,KA.refs[id]||id]);load();tab='builder'}
  else if(action==='run'){result=data.result;comparison=null;tab='statistics';page=0;save()}
  else{comparison={action,rows:data.result};tab='comparison'}
  render();return true
  }
  function show(){if(!canOpen())return;dlg.showModal();if(!metadata){request('meta')}else render()}
  trigger.onclick=show;document.getElementById('researchLabClose').onclick=()=>dlg.close();
- function tabs(){return '<div class="rl-tabs">'+[['builder','Research Builder'],['statistics','Statistics'],['matches','Matched Sessions'],['comparison','Parameter Comparison'],['saved','Saved Research']].map(([id,l])=>btn(l,'data-tab="'+id+'" aria-pressed="'+(tab===id)+'"')).join('')+'</div>'}
- function top(){return '<div class="rl-top"><div><div class="rl-kicker">MARKET RESEARCH LAB · ES</div><h2>'+esc(cfg?.name||'Research')+'</h2><small>RTH 09:30–16:15 NY · 81 × 5m · 1m outcome resolution</small></div><div class="rl-actions">'+btn(pending?'მუშავდება…':'კვლევის გაშვება','data-run '+(pending?'disabled':''),true)+btn('შენახვა','data-save')+'</div></div>'+tabs()+'<div data-message role="status" class="'+(error?'rl-error':'rl-notice')+'">'+esc(error||(pending?'მონაცემები მუშავდება არსებულ History Worker-ში…':''))+'</div>'}
- function condition(c,i){const d=registry[c.id];if(!d)return '<p>უცნობი ფილტრი '+esc(c.id)+'</p>';
- const values=d.params.map(x=>x.type==='select'?choices(x.label,x.options,c.params?.[x.key]??x.value,'data-param="'+esc(x.key)+'"'):input(x.label,c.params?.[x.key]??x.value,'data-param="'+esc(x.key)+'" min="'+x.min+'" max="'+x.max+'" step="'+x.step+'"')).join('');
- return '<div class="rl-condition" data-condition="'+i+'"><div class="rl-condition-head"><label class="rl-check"><input type="checkbox" data-c="enabled" '+(c.enabled!==false?'checked':'')+'> აქტიური</label>'+ (i?'<select data-c="join" aria-label="ოპერატორი">'+opt('AND','AND',c.join)+opt('OR','OR',c.join)+'</select>':'')+'<label class="rl-check"><input type="checkbox" data-c="not" '+(c.not?'checked':'')+'> NOT</label><strong>'+esc(d.label)+'</strong><small>'+esc(availability(c))+'</small><div class="rl-actions">'+btn('↑','data-up '+(!i?'disabled':''))+btn('↓','data-down '+(i===cfg.conditions.length-1?'disabled':''))+btn('⧉','data-duplicate')+btn('×','data-remove')+'</div></div><details '+(expanded.has(i)?'open':'')+'><summary>პარამეტრები · '+esc(d.category)+'</summary><p class="rl-muted">'+esc(d.description)+'</p><div class="rl-grid">'+input('სავაჭრო დღის offset',c.offset,'data-c="offset" min="-30" max="0" step="1"')+values+'</div></details></div>'
+ function tabs(){
+ const items=[['builder','კვლევის შექმნა'],['statistics','შედეგები'],['matches','შესაბამისი დღეები'],...(advanced?[['comparison','პარამეტრების შედარება']]:[]),['saved','შენახული კვლევები']];
+ return '<div class="rl-tabs">'+items.map(([id,l])=>btn(l,'data-tab="'+id+'" aria-pressed="'+(tab===id)+'"')).join('')+'</div>'
  }
- function outcome(o,i){const modes=Object.entries(outcomes),target=['upFirst','downFirst','targetUp','targetDown','closeUp','closeDown'].includes(o.id);
+ function top(){return '<div class="rl-top"><div><div class="rl-kicker">MARKET RESEARCH LAB · ES</div><h2>ბაზრის კვლევა</h2><small>ნიუ-იორკი · 09:30–16:15 · 5-წუთიანი ბარები</small></div><div class="rl-actions">'+btn(advanced?'მარტივი რეჟიმი':'გაფართოებული რეჟიმი','data-advanced aria-pressed="'+advanced+'"')+'</div></div>'+tabs()+'<div data-message role="status" class="'+(error?'rl-error':'rl-notice')+'">'+esc(error||(pending?'ისტორიული მონაცემები მუშავდება…':''))+'</div>'}
+ function important(d,x,c){
+ const m=c.params?.mode,k=x.key;
+ if(k==='episodes')return ['ir_touchHigh','ir_touchLow'].includes(d.id);
+ if(d.id==='gap'){return k==='mode'||k==='n'&&['aboveN','belowN','same','opposite'].includes(m)||k==='tol'&&m==='none'}
+ if(d.id==='openingCount')return ['n','mode','op','value'].includes(k);
+ if(d.id==='dayType')return k==='mode'||['bullTrend','bearTrend'].includes(m)&&['body','location','eff'].includes(k)||['narrow','wide'].includes(m)&&['period','rangePct'].includes(k);
+ if(d.id==='gapSize')return ['unit','sign','op','value'].includes(k)||k==='period'&&['ADR%','ATR×'].includes(c.params.unit);
+ if(d.id==='openingRange')return ['n','unit','op','value'].includes(k)||k==='period'&&c.params.unit==='ADR%';
+ if(d.id==='breakout')return ['level','n','direction','confirm','metric','op','value'].includes(k)||k==='irBars'&&['irHigh','irLow'].includes(c.params.level)||k==='days'&&['priorNHigh','priorNLow'].includes(c.params.level)||['start','end'].includes(k)&&['timeHigh','timeLow'].includes(c.params.level);
+ return true
+ }
+ function condition(c,i){const d=registry[c.id];if(!d)return '<p>უცნობი ფილტრი '+esc(c.id)+'</p>';
+ const param=x=>{const v=Object.hasOwn(c.params||{},x.key)?c.params[x.key]:x.value;
+ if(['start','end'].includes(x.key)&&x.type==='number'&&Number(v)>=0){const hh=String(Math.floor(v/60)).padStart(2,'0'),mm=String(v%60).padStart(2,'0');return input(x.label,hh+':'+mm,'data-param="'+esc(x.key)+'" data-clock','time')}
+ return x.type==='select'?choices(x.label,x.options,v,'data-param="'+esc(x.key)+'"'):input(x.label,v,'data-param="'+esc(x.key)+'" min="'+x.min+'" max="'+x.max+'" step="'+x.step+'"')};
+ const main=d.params.filter(x=>important(d,x,c)),extra=d.params.filter(x=>!important(d,x,c));
+ const values=main.map(param).join(''),additional=extra.length?'<details class="rl-extra"><summary>დამატებითი პარამეტრები</summary><div class="rl-grid">'+extra.map(param).join('')+'</div></details>':'';
+ return '<div class="rl-condition" data-condition="'+i+'"><div class="rl-condition-head"><strong>'+esc(d.label)+'</strong><small>'+esc(availability(c))+'</small><div class="rl-actions">'+btn('წაშლა','data-remove')+'</div></div><p class="rl-muted">'+esc(d.description)+'</p><div class="rl-grid">'+values+'</div>'+additional+'<details class="rl-logic" '+(advanced?'open':'')+'><summary>დღის შეცვლა / პირობის ლოგიკა</summary><div class="rl-grid">'+choices('რომელ დღეზე?',Array.from({length:31},(_,j)=>[String(-j),dayName(-j)]),c.offset,'data-c="offset"')+
+ (i?choices('კავშირი წინა პირობებთან',[['AND','და (ორივე)'],['OR','ან (ერთ-ერთი)']],c.join,'data-c="join"'):'')+'</div><div class="rl-actions"><label class="rl-check"><input type="checkbox" data-c="enabled" '+(c.enabled!==false?'checked':'')+'> აქტიური</label><label class="rl-check"><input type="checkbox" data-c="not" '+(c.not?'checked':'')+'> საპირისპირო (NOT)</label>'+btn('↑','data-up '+(!i?'disabled':''))+btn('↓','data-down '+(i===cfg.conditions.length-1?'disabled':''))+btn('დუბლირება','data-duplicate')+'</div></details></div>'
+ }
+  function outcome(o,i){const modes=Object.entries(outcomes),target=['upFirst','downFirst','targetUp','targetDown','closeUp','closeDown'].includes(o.id);
  return '<div class="rl-condition" data-outcome="'+i+'"><div class="rl-condition-head"><strong>Outcome '+(i+1)+'</strong>'+btn('×','data-remove '+(cfg.outcomes.length===1?'disabled':''))+'</div><div class="rl-grid">'+choices('მოვლენა',modes,o.id,'data-o="id"')+
  choices('დაკვირვების პერიოდი',[['0','სესიის ბოლომდე'],['-1','შემდეგი სესიის ბოლომდე'],['-2','კონკრეტულ NY საათამდე'],...Array.from({length:81},(_,j)=>[String(j+1),'შემდეგი '+(j+1)+' ბარი'])],o.horizon,'data-o="horizon"')+
  (o.horizon===-2?input('NY წუთი (15:00 = 900)',o.until,'data-o="until" min="570" max="975" step="1"'):'')+
@@ -57,15 +78,34 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  (['irFailedUp','irFailedDown'].includes(o.id)?input('Failure window',o.window,'data-o="window" min="1" max="81" step="1"'):'')+
  (['highForms','lowForms'].includes(o.id)?choices('Ties',['first','last'],o.tie,'data-o="tie"'):'')+'</div></div>'
  }
- function builder(){
- const offsets=[...new Set([0,activeDay,...cfg.conditions.map(x=>x.offset).filter(Number.isInteger)])].sort((a,b)=>a-b);
- const available=Object.values(registry).filter(d=>(d.label+' '+d.category+' '+d.id).toLowerCase().includes(search.toLowerCase()));
- if(!available.some(d=>d.id===selectedFilter))selectedFilter=available[0]?.id||'';
- return '<div class="rl-section"><h3>კვლევის პარამეტრები</h3><div class="rl-grid">'+input('სახელი',cfg.name,'data-root="name" maxlength="120"','text')+choices('რეჟიმი',[['predictive','Predictive · მომავალზე'],['descriptive','Descriptive · დასრულებული დღე']],cfg.mode,'data-root="mode"')+input('დახურული ბარები (0 = Open)',cfg.cutoff,'data-root="cutoff" min="0" max="80" step="1"')+input('საწყისი თარიღი',cfg.from,'data-root="from"','date')+input('ბოლო თარიღი',cfg.to,'data-root="to"','date')+'</div><p class="rl-muted">Outcome იწყება '+esc(time(cfg.cutoff))+' NY-ზე. Predictive-ში D0 პირობა ამ მომენტისთვის ცნობილი უნდა იყოს; Descriptive-ში საბოლოო დღის ნიშნები შეიძლება შემდგომ შედეგს ემთხვეოდეს და არ არის პროგნოზი.</p><details><summary>Data quality / Gap rollover</summary><p class="rl-muted">CSV-ში კონტრაქტის ID და rollover metadata არ არის. Gap ნაგულისხმევად დაბლოკილია. მონიშნე მხოლოდ დაუდასტურებელი continuous ES ფასების კვლევისთვის და გამორიცხე ცნობილი გადასვლის დღეები.</p><label class="rl-check"><input type="checkbox" data-root="rawGap" '+(cfg.rawGap?'checked':'')+'> Allow unverified raw gap research</label>'+input('გამოსარიცხი თარიღები (მძიმით)',cfg.excludedDates.join(', '),'data-root="excludedDates"','text')+'</details></div>'+
- '<div class="rl-section"><div class="rl-top"><h3>Multi-Day Conditions</h3>'+btn('+ დღე','data-add-day')+'</div><div class="rl-days">'+offsets.map(o=>'<button type="button" data-day="'+o+'" aria-pressed="'+(activeDay===o)+'"><strong>D'+o+'</strong><small>'+cfg.conditions.filter(c=>c.offset===o&&c.enabled!==false).length+' პირობა</small></button>').join('')+'</div><div class="rl-grid">'+input('ფილტრის ძიება',search,'data-search','search')+choices('ფილტრი',available.map(d=>[d.id,d.category+' · '+d.label]),selectedFilter,'data-filter')+'</div><div class="rl-actions">'+btn('+ პირობა D'+activeDay,'data-add '+(!selectedFilter?'disabled':''),true)+choices('Trading Range preset',[['','აირჩიე'],['strict','Strict (90 / 10%)'],['standard','Standard (80 / 25%)'],['broad','Broad (65 / 50%)']],'','data-preset')+btn('ამ დღის პირობების წაშლა','data-remove-day')+'</div><p class="rl-muted">პირობები გამოთვლილია ზემოდან ქვემოთ (მარცხნიდან მარჯვნივ AND/OR). არასაკმარისი მონაცემი არც NOT-ით გარდაიქმნება წარმატებად. დღეები არის ისტორიის რეალური სავაჭრო სესიები.</p>'+
- (cfg.conditions.length?cfg.conditions.map(condition).join(''):'<p class="rl-empty">პირობები არ გაქვს — კვლევა აჩვენებს მთელ ხელმისაწვდომ ისტორიას (baseline).</p>')+'</div><div class="rl-section"><div class="rl-top"><h3>Outcomes</h3>'+btn('+ Outcome','data-add-outcome '+(cfg.outcomes.length>=5?'disabled':''))+'</div>'+cfg.outcomes.map(outcome).join('')+'</div><div class="rl-actions">'+btn('კვლევის გაშვება','data-run '+(pending?'disabled':''),true)+btn('ყველა პარამეტრის განულება','data-reset')+'<small data-stale></small></div>'
+ function cutoffNeeded(){
+ let n=0;
+ for(const c of cfg.conditions){if(c.enabled===false||c.offset!==0)continue;const d=registry[c.id];if(!d)continue;const k=d.availability,p=c.params;
+ let v=k.fixed??p[k.param];if(k.level)v=Math.max(p.n,['irHigh','irLow'].includes(p.level)?p.irBars:['timeHigh','timeLow'].includes(p.level)?Math.max(0,Math.ceil((p.end-570)/5)):0);if(k.time)v=Math.max(0,Math.ceil((p.end-570)/5));if(k.openingBreakout)v=Math.max(p.n,p.irBars);if(Number.isFinite(v))n=Math.max(n,v)}
+ for(const o of cfg.outcomes){if(['irUp','irDown','irFailedUp','irFailedDown'].includes(o.id)||['upFirst','downFirst','targetUp','targetDown','closeUp','closeDown'].includes(o.id)&&['irHigh','irLow'].includes(o.reference))n=Math.max(n,o.n);if(['upFirst','downFirst','targetUp','targetDown','closeUp','closeDown'].includes(o.id)&&o.reference.startsWith('bar'))n=Math.max(n,o.bar)}
+ return n
  }
- function statistics(){
+ function gapNeeded(){return cfg.conditions.some(c=>c.enabled!==false&&(c.id.startsWith('gap')||c.id==='adr'&&c.params.metric==='ATR'))||cfg.outcomes.some(o=>o.id==='gapFill')}
+ function builder(){
+ const offsets=[...new Set([-2,-1,0,activeDay,...cfg.conditions.map(x=>x.offset).filter(Number.isInteger)])].sort((a,b)=>a-b);
+ const cats=[...new Set(Object.values(registry).map(d=>d.category))];
+ const available=Object.values(registry).filter(d=>(category==='all'||d.category===category)&& (d.label+' '+d.category+' '+d.id+' '+d.englishLabel).toLowerCase().includes(search.toLowerCase()));
+ if(!available.some(d=>d.id===selectedFilter))selectedFilter=available[0]?.id||'';
+ const selected=registry[selectedFilter],need=cutoffNeeded();
+ const conditions='<div class="rl-section"><h3>1. რა პირობები უნდა შესრულდეს?</h3><p class="rl-muted">მაგალითად: წინა დღე იყო Gap Up, დღეს კი Gap Down. ჯერ აირჩიე დღე, შემდეგ პირობა.</p><div class="rl-days">'+offsets.map(o=>'<button type="button" data-day="'+o+'" aria-pressed="'+(activeDay===o)+'"><strong>'+esc(dayName(o))+'</strong><small>'+cfg.conditions.filter(c=>c.offset===o&&c.enabled!==false).length+' პირობა</small></button>').join('')+btn('+ უფრო ძველი დღე','data-add-day')+'</div><div class="rl-grid">'+choices('კატეგორია',[['all','ყველა კატეგორია'],...cats],category,'data-category')+input('ფილტრის ძიება',search,'data-search','search')+choices('აირჩიე პირობა',available.map(d=>[d.id,d.label]),selectedFilter,'data-filter')+'</div><p class="rl-muted" data-filter-info>'+esc(selected?.description||'ამ ძიებით ფილტრი ვერ მოიძებნა.')+'</p><div class="rl-actions">'+btn('+ პირობის დამატება','data-add '+(!selectedFilter?'disabled':''),true)+choices('მზა სავაჭრო რეინჯი',[['','აირჩიე'],['strict','მკაცრი (90 / 10%)'],['standard','სტანდარტული (80 / 25%)'],['broad','ფართო (65 / 50%)']],'','data-preset')+'</div>'+
+ (cfg.conditions.length?cfg.conditions.map(condition).join(''):'<p class="rl-empty">ჯერ პირობა არ დაგიმატებია. პირობების გარეშე კვლევა ყველა ხელმისაწვდომ დღეს მოიცავს.</p>')+
+ (advanced?'<p class="rl-muted">AND/OR მუშავდება ზემოდან ქვემოთ, მარცხნიდან მარჯვნივ; უცნობი მონაცემი არ არის არც ჭეშმარიტი, არც მცდარი.</p>':'')+'<div class="rl-actions">'+btn('ამ დღის პირობების წაშლა','data-remove-day')+'</div></div>';
+ const outcomesHTML='<div class="rl-section"><h3>2. რა გინდა გაიგო?</h3><p class="rl-muted">მაგალითად: პირველ 18 ბარს შემდეგ ფასი უფრო ადრე აიწევს 4 პუნქტით თუ დაეცემა 4 პუნქტით?</p>'+cfg.outcomes.map(outcome).join('')+btn('+ კიდევ ერთი შედეგი','data-add-outcome '+(cfg.outcomes.length>=5?'disabled':''))+'</div>';
+ const setup='<div class="rl-section"><h3>როდის დაიწყოს შედეგის დათვლა?</h3><div class="rl-grid">'+input('რამდენი 5-წუთიანი ბარის შემდეგ? (0 = გახსნა)',cfg.cutoff,'data-root="cutoff" min="0" max="80" step="1"')+choices('კვლევის ტიპი',[['predictive','მომავლის კვლევა (Predictive)'],['descriptive','დღის აღწერა (Descriptive)']],cfg.mode,'data-root="mode"')+'</div><p class="rl-muted">შედეგის დაკვირვება იწყება '+esc(time(cfg.cutoff))+' NY-ზე. Predictive მხოლოდ ამ დროისთვის ცნობილ პირობებს იყენებს. Descriptive დასრულებული დღის მონაცემებსაც იყენებს და პროგნოზი არ არის.</p>'+
+ (need>80&&cfg.mode==='predictive'?'<p class="rl-notice">დღევანდელი პირობა დღის დასრულებამდე არ არის ცნობილი. გადაიტანე წინა დღეზე ან აირჩიე აღწერითი რეჟიმი.</p>':need>cfg.cutoff&&cfg.mode==='predictive'?'<p class="rl-notice">შერჩეულ პირობებს მინიმუმ '+need+' დახურული ბარი სჭირდება. '+btn('დაწყება '+time(need),'data-fit-cutoff')+'</p>':'')+
+ '<details '+(advanced?'open':'')+'><summary>კვლევის სახელი და ისტორიული პერიოდი</summary><div class="rl-grid">'+input('სახელი',cfg.name,'data-root="name" maxlength="120"','text')+input('საწყისი თარიღი (ცარიელი = ყველა)',cfg.from,'data-root="from"','date')+input('ბოლო თარიღი (ცარიელი = ყველა)',cfg.to,'data-root="to"','date')+'</div></details>'+
+ (gapNeeded()||advanced?'<div class="rl-gap-note"><strong>გეპის მონაცემების შეზღუდვა</strong><p class="rl-muted">ისტორია არ შეიცავს კონტრაქტის ცვლილების (Rollover) თარიღებს. გეპი შეიძლება ხელოვნურ ფასის ნახტომსაც შეიცავდეს. კვლევა მხოლოდ დაუდასტურებელ continuous ES ფასებზეა.</p><label class="rl-check"><input type="checkbox" data-root="rawGap" '+(cfg.rawGap?'checked':'')+'> მესმის შეზღუდვა — გეპის კვლევის ჩართვა</label><details><summary>გამოსარიცხი თარიღები</summary>'+input('თარიღები YYYY-MM-DD, მძიმით',cfg.excludedDates.join(', '),'data-root="excludedDates"','text')+'</details></div>':'')+'</div>';
+ const summary='<div class="rl-summary"><strong>კვლევის მოკლე აღწერა</strong><p>'+esc(cfg.conditions.filter(c=>c.enabled!==false).length+' აქტიური პირობა · '+cfg.outcomes.length+' შედეგი · '+time(cfg.cutoff)+' NY-დან')+'</p></div>';
+ const steps='<div class="rl-steps">'+[[1,'პირობები'],[2,'შედეგი და დრო']].map(([n,l])=>btn(n+'. '+l,'data-step="'+n+'" aria-pressed="'+(step===n)+'"')).join('')+'<span>3. სტატისტიკა</span></div>';
+ return (advanced?'':steps)+(advanced||step===1?conditions:'')+(advanced||step===2?outcomesHTML+setup+summary:'')+
+ '<div class="rl-actions">'+(!advanced&&step===2?btn('← პირობები','data-step="1"'):'')+(!advanced&&step===1?btn('შემდეგი — რა გავიგო? →','data-step="2"',true):btn('კვლევის გაშვება','data-run '+(pending?'disabled':''),true))+btn('განულება','data-reset')+'<small data-stale></small></div>'
+ }
+  function statistics(){
  if(!result)return '<p class="rl-empty">კვლევის გაშვების შემდეგ გამოჩნდება სტატისტიკა.</p>';
  const r=result;
  return '<div class="rl-stats">'+stat('Matched sessions',r.matched,r.eligible+' eligible')+stat('Match frequency',p(r.frequency))+stat('Observed sessions',r.total)+stat('Incomplete / unknown',r.incomplete+' / '+r.unknown,r.excluded+' excluded')+'</div>'+
@@ -104,7 +144,11 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  function render(){
  if(!metadata){host.innerHTML='<p class="rl-empty">'+esc(error||'იტვირთება ფილტრების კატალოგი…')+'</p>';return}
  host.innerHTML=top()+({builder,statistics,matches,comparison:comparisons,saved:savedPage}[tab]||builder)();
- host.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+ host.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();host.scrollTop=0});
+ const adv=host.querySelector('[data-advanced]');if(adv)adv.onclick=()=>{advanced=!advanced;if(!advanced&&tab==='comparison')tab='builder';render()};
+ host.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{step=Number(b.dataset.step);render();host.scrollTop=0});
+ const cat=host.querySelector('[data-category]');if(cat)cat.onchange=()=>{category=cat.value;render()};
+ const fit=host.querySelector('[data-fit-cutoff]');if(fit)fit.onclick=()=>change(()=>{cfg.cutoff=cutoffNeeded()},true);
  host.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>request('run'));
  host.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const name=cfg.name.trim();if(!name){message('მიუთითე კვლევის სახელი',true);return}const i=saved.findIndex(x=>x.name===name);if(i>=0)saved[i]=structuredClone(cfg);else if(saved.length<30)saved.push(structuredClone(cfg));else{message('მაქსიმუმ 30 შენახული კვლევა',true);return}save();message('კვლევა შენახულია.')});
  host.querySelectorAll('[data-root]').forEach(el=>{const update=()=>change(()=>{const k=el.dataset.root;cfg[k]=k==='cutoff'?num(el.value):k==='rawGap'?el.checked:k==='excludedDates'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value},el.tagName==='SELECT'||el.type==='checkbox');if(el.tagName==='SELECT'||el.type==='checkbox')el.onchange=update;else el.oninput=update});
@@ -112,20 +156,19 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  const day=host.querySelector('[data-add-day]');if(day)day.onclick=()=>{activeDay=Math.max(-30,Math.min(0,activeDay,...cfg.conditions.map(c=>c.offset))-1);render()};
  const rm=host.querySelector('[data-remove-day]');if(rm)rm.onclick=()=>change(()=>{cfg.conditions=cfg.conditions.filter(c=>c.offset!==activeDay);activeDay=0;expanded.clear()},true);
  const q=host.querySelector('[data-search]');if(q)q.oninput=()=>{search=q.value;const pos=q.selectionStart;render();const el=host.querySelector('[data-search]');el.focus();el.setSelectionRange(pos,pos)};
- const sel=host.querySelector('[data-filter]');if(sel)sel.onchange=()=>{selectedFilter=sel.value};
+ const sel=host.querySelector('[data-filter]');if(sel)sel.onchange=()=>{selectedFilter=sel.value;const info=host.querySelector('[data-filter-info]');if(info)info.textContent=registry[selectedFilter]?.description||''};
  const add=host.querySelector('[data-add]');if(add)add.onclick=()=>addCondition(selectedFilter);
  const preset=host.querySelector('[data-preset]');if(preset)preset.onchange=()=>{if(!preset.value)return;if(cfg.conditions.length+4>40){message('მაქსიმუმ 40 პირობა',true);return}const p={strict:[90,10,true],standard:[80,25,false],broad:[65,50,false]}[preset.value];change(()=>{for(const [id,op,value] of [['ir_close','gte',p[0]],['ir_upper','lte',p[1]],['ir_lower','lte',p[1]],...(p[2]?[['ir_endInside','eq',1]]:[])])cfg.conditions.push({id,offset:activeDay,join:'AND',not:false,enabled:true,params:{n:12,episodes:'episode',op,value}})},true)};
- host.querySelectorAll('[data-condition]').forEach(box=>{const i=Number(box.dataset.condition),c=cfg.conditions[i],details=box.querySelector('details');
- details.ontoggle=()=>details.open?expanded.add(i):expanded.delete(i);
+ host.querySelectorAll('[data-condition]').forEach(box=>{const i=Number(box.dataset.condition),c=cfg.conditions[i];
  box.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>change(()=>{const k=el.dataset.c;c[k]=el.type==='checkbox'?el.checked:k==='offset'?num(el.value):el.value},true));
- box.querySelectorAll('[data-param]').forEach(el=>{const update=()=>change(()=>{c.params[el.dataset.param]=el.type==='number'?num(el.value):el.value},el.tagName==='SELECT');if(el.tagName==='SELECT')el.onchange=update;else el.oninput=update});
+ box.querySelectorAll('[data-param]').forEach(el=>{const update=()=>change(()=>{c.params[el.dataset.param]=el.hasAttribute('data-clock')?(el.value?Number(el.value.slice(0,2))*60+Number(el.value.slice(3,5)):null):el.type==='number'?num(el.value):el.value},el.tagName==='SELECT');if(el.tagName==='SELECT')el.onchange=update;else el.oninput=update});
  box.querySelector('[data-remove]').onclick=()=>change(()=>{cfg.conditions.splice(i,1);expanded.clear()},true);
  box.querySelector('[data-duplicate]').onclick=()=>{if(cfg.conditions.length<40)change(()=>cfg.conditions.splice(i+1,0,structuredClone(c)),true)};
  for(const [k,delta] of [['up',-1],['down',1]])box.querySelector('[data-'+k+']').onclick=()=>change(()=>{const j=i+delta;if(j>=0&&j<cfg.conditions.length){[cfg.conditions[i],cfg.conditions[j]]=[cfg.conditions[j],cfg.conditions[i]];expanded.clear()}},true)
  });
  const ao=host.querySelector('[data-add-outcome]');if(ao)ao.onclick=()=>change(()=>cfg.outcomes.push(structuredClone(fresh().outcomes[0])),true);
  host.querySelectorAll('[data-outcome]').forEach(box=>{const i=Number(box.dataset.outcome),o=cfg.outcomes[i];box.querySelectorAll('[data-o]').forEach(el=>{const update=()=>change(()=>{const k=el.dataset.o;o[k]=['id','reference','tie'].includes(k)?el.value:num(el.value);if(['bullClose','bearClose'].includes(o.id))o.horizon=0},el.tagName==='SELECT');if(el.tagName==='SELECT')el.onchange=update;else el.oninput=update});box.querySelector('[data-remove]').onclick=()=>change(()=>{if(cfg.outcomes.length>1)cfg.outcomes.splice(i,1)},true)});
- const reset=host.querySelector('[data-reset]');if(reset)reset.onclick=()=>change(()=>{cfg=fresh();activeDay=0;expanded.clear()},true);
+ const reset=host.querySelector('[data-reset]');if(reset)reset.onclick=()=>change(()=>{cfg=fresh();activeDay=0;step=1;expanded.clear()},true);
  const g=host.querySelector('[data-group]');if(g)g.onchange=()=>{group=g.value;render()};
  host.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page+=Number(b.dataset.page);render()});
  host.querySelectorAll('[data-chart]').forEach(b=>b.onclick=()=>{dlg.close();openDay(b.dataset.chart,result.rows)});
