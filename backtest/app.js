@@ -1,7 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const canvas=$('chart'), ctx=canvas.getContext('2d');
-const worker=new Worker('engine.js?v=24');
+const worker=new Worker('engine.js?v=research-1');
+let researchLab=null;
 let past=[],before,version=0,loading=false;
 let visualFuture=[],visualAfter=null,visualLoadingFuture=false;
 function visualHistoryActive(){return visual?.mode==='inspect';}
@@ -86,6 +87,7 @@ if($('forumShare'))$('forumShare').onclick=()=>{
 };
 worker.onerror=()=>historyFail('ისტორიის დამუშავების შეცდომა · განაახლე გვერდი');
 worker.onmessage=({data})=>{
+  if(data.advancedResearch){researchLab?.receive(data);return;}
   if(data.researchStats){renderResearchStats(data);return;}
   if(data.screener){if(data.id===filterRequest)receiveDayFilter(data);return;}
   if(data.futureHistory){if(data.version!==version||!visualHistoryActive())return;visualFuture=visualFuture.concat(data.futureHistory);visualAfter=data.after;visualLoadingFuture=false;visualHistoryRefocus();draw();return;}
@@ -100,6 +102,7 @@ worker.onmessage=({data})=>{
   if(data.error){if(data.attempt!=null)historyWorkerError(data);else say(data.error);return}
   if(data.dates){
     if(!historyParsed(data))return;
+    researchLab?.reset();
     allReplayDates=data.dates;allRthDates=data.rthDates;filterActive=false;
     $('date').replaceChildren(...data.dates.map(d=>new Option(d,d)));
     const saved=JSON.parse(localStorage.getItem(userKey)||'{}');
@@ -113,6 +116,8 @@ worker.onmessage=({data})=>{
     $('frame').value=visual?(visual.sub?'1':['1','5','10','15','30'].includes(String(visual.run.params.frame))?String(visual.run.params.frame):'5'):forumPreviewRequested?forumFrame:labPreview?'5':saved.frame||'5';
     if(labPreview){$('labPreviewNotice').hidden=false;if(journalPreviewRequested)$('labPreviewNotice').textContent='Trade Journal · იზოლირებული დღის Replay';if(forumPreviewRequested)$('labPreviewNotice').textContent='Forum · იზოლირებული Replay';$('seekTime').value=labMinute(labTime)!==null?labTime:'09:30';}
     if(visual){$('labPreviewNotice').textContent='Python Visual Backtest · isolated';$('session').value='RTH';}
+    if(forumPreviewRequested&&labQuery.get('researchPreview')==='1')$('labPreviewNotice').textContent='Research Lab · isolated Replay';
+    $('advancedResearch').hidden=!!visual||labPreview;
 
     historyStatus(data.dates.length+' დღე · ES ისტორია მზადაა');
     requestDay();
@@ -738,6 +743,21 @@ function setupResearch(){
 }
 
 setupPremium();setupResearch();setupChartStudies();
+researchLab=ResearchLabUI.setup({worker,canOpen:()=>!!state&&!$('workspace').inert&&!visual&&!labPreview,getKey:()=>userKey,
+ openDay(date,matches){
+   if(!allRthDates.includes(date)||visual||labPreview)return;
+   pause();filterRequest++;$('runFilter').disabled=false;filterActive=true;blindDay=false;researchMode=true;
+   $('researchMode').value='research';document.documentElement.dataset.research='yes';$('session').value='RTH';$('frame').value='5';
+   const select=$('date');select.replaceChildren(...matches.filter(d=>allRthDates.includes(d)).map(d=>new Option(d,d)));select.value=date;select.disabled=false;select.classList.remove('blind');
+   $('filterDays').textContent='Filter · '+select.options.length;requestDay();
+ },
+ openReplay(date,cutoff){
+   if(!allRthDates.includes(date))return;
+   const minute=cutoff?570+cutoff*5-1:570,bar=cutoff||1;
+   const q=new URLSearchParams({forumDate:date,forumFrame:'5',forumSession:'RTH',forumSymbol:'ES',forumBar:String(bar),forumMinute:String(minute),researchPreview:'1'});
+   window.open('/backtest/?'+q,'_blank','noopener');
+ }
+});
 {const panel=localStorage.getItem('es-panel-hidden'),ticket=localStorage.getItem('es-ticket-hidden');$('log').hidden=panel==null?referenceChart:panel==='1';$('collapse').textContent=$('log').hidden?'▴ Panel':'▾ Panel';$('ticketPanel').hidden=ticket==null?referenceChart:ticket==='1';$('workspace').classList.toggle('ticket-closed',$('ticketPanel').hidden)}
 setupMobileWorkspace();
 init().catch(e=>say(visualQuery.has('visualRun')?'Visual Backtest: '+e.message:'ანგარიში ვერ გაიხსნა'));
