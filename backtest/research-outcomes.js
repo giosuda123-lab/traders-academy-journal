@@ -6,6 +6,10 @@ if(typeof module!=='undefined'&&module.exports)require('./research-rules.js');
 const {START,END,BARS,registry,mean,ir}=R,F=Number.isFinite;
 const outcomes={bullClose:'Bull daily close',bearClose:'Bear daily close',gapFill:'Gap fill after cutoff',prevHigh:'Previous high reached',prevLow:'Previous low reached',irUp:'IR breakout up',irDown:'IR breakout down',irFailedUp:'IR failed breakout up',irFailedDown:'IR failed breakout down',emaTouch:'EMA touch (completed 5m)',upFirst:'X points up before Y down',downFirst:'Y points down before X up',targetUp:'Up target reached',targetDown:'Down target reached',highForms:'High of day forms in window',lowForms:'Low of day forms in window',closeUp:'Window closes above reference',closeDown:'Window closes below reference'};
 const priceRefIds=['cutoff','open','prevHigh','prevLow','prevClose','irHigh','irLow','barOpen','barClose','barHigh','barLow','custom'];
+const {N,S,full}=R.helpers;
+R.add('manualTradingRange','Trading Range','სავაჭრო რეინჯის დღე','პირველი N ბარის რეინჯი; დარჩენილი ბარების Close-ების მინიმალური წილი და მაქსიმალური გადაცდენა. მთელი დღის დასრულების შემდეგ განისაზღვრება.',[N('n','საწყისი რეინჯის ბარები',12,1,80),N('contain','რეინჯში დახურვის მინიმუმი %',80,0,100,.1),N('upper','ზედა გადაცდენის მაქსიმუმი %',25,0,1000,.1),N('lower','ქვედა გადაცდენის მაქსიმუმი %',25,0,1000,.1),S('inside','დღის Close შიგნით','any',[['any','არ აქვს მნიშვნელობა'],['yes','აუცილებელია']])],full,(c,p)=>{
+ const x=R.irStats(c.d,p.n);return !x?null:x.close>=p.contain&&x.upper<=p.upper&&x.lower<=p.lower&&(p.inside!=='yes'||x.endInside===1);
+});
 const targetIds=['upFirst','downFirst','targetUp','targetDown','closeUp','closeDown'];
 function normalize(input,manual=false){
  const cfg={name:String(input.name||'Research').slice(0,120),mode:input.mode,cutoff:input.cutoff,from:input.from||'',to:input.to||'',rawGap:input.rawGap===true,excludedDates:Array.isArray(input.excludedDates)?[...new Set(input.excludedDates.filter(x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)))].slice(0,1000):[],conditions:[],outcomes:[]};
@@ -84,7 +88,7 @@ function chartAudit(env,d,cfg){
  const levels=[],keys=new Set(),add=(label,price,minute)=>{if(F(price)&&!keys.has(label)&&levels.length<14){keys.add(label);levels.push({label,price,minute})}};
  const a=env.prev(d);if(a){add('PDH',a.h,START);add('PDL',a.l,START);add('PDC',a.c,START)}
  add('Open',d.o,START);
- const ns=new Set();for(const c of cfg.conditions){if(!c.enabled||c.offset!==0)continue;if(c.id.startsWith('ir_')||c.id==='openingRange')ns.add(c.params.n);if(c.id==='openingBreakout')ns.add(c.params.irBars);if(c.id==='breakout'){const q={...env,d};add('Breakout '+c.params.level,R.reference(q,c.params),START+R.referenceAt(c.params)*5)}}
+ const ns=new Set();for(const c of cfg.conditions){if(!c.enabled||c.offset!==0)continue;if(c.id.startsWith('ir_')||c.id==='openingRange'||c.id==='manualTradingRange')ns.add(c.params.n);if(c.id==='openingBreakout')ns.add(c.params.irBars);if(c.id==='breakout'){const q={...env,d};add('Breakout '+c.params.level,R.reference(q,c.params),START+R.referenceAt(c.params)*5)}}
  for(const o of cfg.outcomes)if(['irUp','irDown','irFailedUp','irFailedDown'].includes(o.id)||targetIds.includes(o.id)&&['irHigh','irLow'].includes(o.reference))ns.add(o.n);
  for(const n of ns){const x=ir(d,n);if(x){add('IR '+n+' H',x.h,START+n*5);add('IR '+n+' L',x.l,START+n*5)}}
  return {levels,cutoff:START+cfg.cutoff*5};
