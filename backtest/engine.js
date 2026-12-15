@@ -2,7 +2,7 @@
 function parseES(text) {
   const days = {};
   let previous = '', key, lastDate, tomorrow;
-  let duplicates = 0, skipped = 0;
+  let duplicates = 0, skipped = 0; const duplicateDates=new Set();
   const lines = text.trim().split('\n');
   if (!lines.shift().trim().startsWith('datetime_et,open,high,low,close,volume')) throw Error('საჭიროა datetime_et,open,high,low,close,volume');
   for (const line of lines) {
@@ -21,12 +21,12 @@ function parseES(text) {
     }
     key=minute>=1080 ? tomorrow : date;
     const day=days[key] ||= [];
-    if (stamp===previous) { day.pop(); duplicates++; }
+    if (stamp===previous) { day.pop(); duplicates++; duplicateDates.add(key); }
     day.push([minute>=1080 ? minute-1440 : minute,o,h,l,c,v]);
     previous=stamp;
   }
   if (!key) throw Error('ცარიელი ფაილი');
-  return {days,duplicates,skipped};
+  return {days,duplicates,skipped,duplicateDates:[...duplicateDates]};
 }
 function barsFor(rows,frame) {
   const bars=[];
@@ -397,11 +397,26 @@ function studyBarInfo(b,previous,prior,ema,adr){
  return {range,body,bodyPct:range>0?100*body/range:null,upper:b.h-Math.max(b.o,b.c),lower:Math.min(b.o,b.c)-b.l,overlap:previous&&range>0?100*Math.max(0,Math.min(b.h,previous.h)-Math.max(b.l,previous.l))/range:null,emaDistance:Number.isFinite(ema)?b.c-ema:null,adrPct:adr>0?100*range/adr:null,avgPct:avg>0?100*range/avg:null,direction:b.c>b.o?'Bull':b.c<b.o?'Bear':'Doji'};
 }
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {
-  let days,dayIndex,legacyDayIndex;
+  let days,dayIndex,legacyDayIndex,researchEnv=null,researchSource=null;
   const indexFor=end=>end===960?(legacyDayIndex??=buildDayIndex(days,960)):dayIndex;
   const sendDay=(date,end)=>{const d=indexFor(end)[date];return self.postMessage({date,rows:days[date],emaSeed:d?.seed??null,chartContext:chartDayContext(d)});};
   self.onmessage=async ({data})=>{
     try {
+      if(data.advancedResearch){
+        if(!days)throw Error('History not loaded');
+        if(!self.MarketResearch?.run)importScripts('research-engine.js?v=1','research-rules.js?v=1','research-outcomes.js?v=1');
+        const R=self.MarketResearch;
+        if(data.action==='meta'){
+          const filters=Object.values(R.registry).map(d=>{const p=Object.fromEntries(d.params.map(x=>[x.key,x.value]));const at=d.at(p);
+          const availability=d.id==='breakout'?{level:true}:d.id==='timeRange'?{time:true}:d.id==='openingBreakout'?{openingBreakout:true}:d.at({...p,n:17})===17?{param:'n'}:{fixed:at};
+          return {id:d.id,category:d.category,label:d.label,description:d.description,requirements:d.requirements,params:d.params,availability}});
+          return self.postMessage({advancedResearch:true,id:data.id,meta:{filters,outcomes:R.outcomes,priceRefs:R.priceRefIds,source:researchSource}});
+        }
+        researchEnv??=R.build(days,researchSource);
+        const result=data.action==='run'?R.run(researchEnv,data.config):data.action==='impact'?R.impact(researchEnv,data.config):data.action==='sweep'?R.sweep(researchEnv,data.config,data.spec):null;
+        if(!result)throw Error('Unknown research action');
+        return self.postMessage({advancedResearch:true,id:data.id,result});
+      }
       if(typeof data==='string')return sendDay(data,975);
       if(data.day)return sendDay(data.day,data.rthEnd);
       if(data.researchStats){const d=indexFor(data.rthEnd)[data.date];return self.postMessage({researchStats:true,id:data.id,date:data.date,stats:openingRangeStats(d,data.orBars,data.adrDays),gap:d?.gap??null,gapPct:d?.gapPct??null,dayRange:d?.full?Math.max(...d.bars.map(b=>b.h))-Math.min(...d.bars.map(b=>b.l)):null});}
@@ -434,10 +449,10 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
       const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
       if(sha!==data.expectedSha)throw Error('ისტორიული მონაცემების SHA-256 არ ემთხვევა');
       const parsed=parseES(new TextDecoder().decode(bytes));
-      days=parsed.days;legacyDayIndex=null;dayIndex=buildDayIndex(days,975);
+      days=parsed.days;legacyDayIndex=null;researchEnv=null;researchSource={sha,duplicateDates:parsed.duplicateDates,duplicates:parsed.duplicates,session:'09:30–16:15 America/New_York',instrument:'ES continuous; contract metadata unavailable'};dayIndex=buildDayIndex(days,975);
       const dates=Object.keys(days);
       self.postMessage({attempt:data.attempt,dates,rthDates:dates.filter(d=>days[d].some(r=>r[0]>=570&&r[0]<975)),duplicates:parsed.duplicates});
     }
-    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt,screener:data?.screener,researchStats:data?.researchStats,id:data?.id}); }
+    catch(error) { self.postMessage({error:error.message,attempt:data?.attempt,screener:data?.screener,researchStats:data?.researchStats,advancedResearch:data?.advancedResearch,id:data?.id}); }
   };
 }
