@@ -60,3 +60,9 @@
 #researchLabContent .rl-gap-note,#researchLabContent .rl-summary{border:1px solid var(--edge);padding:12px;margin:12px 0;border-radius:8px;background:var(--bg)}
 #researchLabContent .rl-examples{padding:12px 15px}
 @media(max-width:600px){#researchLabDialog{width:98vw}#researchLabContent .rl-result-main>div{padding:10px}#researchLabContent .rl-steps{gap:5px}#researchLabContent .rl-steps button{font-size:12px;padding:6px}#researchLabContent .rl-grid{grid-template-columns:1fr}#researchLabContent .rl-condition-head .rl-actions{margin-left:0}}
+
+#researchLabContent .mr-join{display:flex;justify-content:center;margin:8px 0}
+#researchLabContent .mr-join select{min-width:95px;text-align:center}
+#researchLabContent .mr-footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--edge);margin-top:12px}
+#researchLabContent .rl-condition-head{justify-content:space-between}
+@media(max-width:600px){#researchLabContent .mr-footer button{width:100%}}
