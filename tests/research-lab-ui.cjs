@@ -10,15 +10,16 @@ for(const id of ['advancedResearch','researchLabDialog','researchPrevMatch','res
 assert.ok(html.includes('src="research-lab.js?v=2"'));
 const server=spawn('python3',['-m','http.server','8768','--bind','127.0.0.1'],{stdio:'ignore'});
 const origin='http://127.0.0.1:8768';
-const fixture='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--bg:#101318;--panel:#171c24;--control:#202631;--edge:#303640;--ink:#eef0f4;--muted:#adb7c4;--accent:#efd08b;color-scheme:dark}body{font:14px system-ui;color:var(--ink);background:var(--bg)}button,input,select{padding:8px;min-height:36px;background:var(--control);color:var(--ink);border:1px solid var(--edge);border-radius:6px}*{box-sizing:border-box}</style><link rel="stylesheet" href="/backtest/research-lab.css?v=2"></head><body><button id="advancedResearch" disabled>Research Lab</button><dialog id="researchLabDialog"><div class="rl-header"><strong>Research Lab</strong><button id="researchLabClose">Close</button></div><div id="researchLabContent"></div></dialog><script src="/backtest/research-lab-ka.js?v=1"></script><script src="/backtest/research-lab.js?v=2"></script></body></html>';
+const fixture='<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--bg:#101318;--panel:#171c24;--control:#202631;--edge:#303640;--ink:#eef0f4;--muted:#adb7c4;--accent:#efd08b;color-scheme:dark}body{font:14px system-ui;color:var(--ink);background:var(--bg)}button,input,select{padding:8px;min-height:36px;background:var(--control);color:var(--ink);border:1px solid var(--edge);border-radius:6px}*{box-sizing:border-box}</style><link rel="stylesheet" href="/backtest/research-lab.css?v=2"></head><body><button id="advancedResearch" disabled>Research Lab</button><dialog id="researchLabDialog"><div class="rl-header"><strong>Research Lab</strong><button id="researchLabClose">Close</button></div><div id="researchLabContent"></div></dialog><script src="/backtest/research-lab-ka.js?v=1"></script><script src="/backtest/research-lab.js?v=2"></script></body></html>';
 (async()=>{let browser;try{
  let ready=false;for(let i=0;i<40;i++){try{if((await fetch(origin+'/backtest/')).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,150))}assert.ok(ready);
  browser=await chromium.launch();
  for(const width of [1920,1440,1024,768,390,360]){
  const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>r.request().url()===origin+'/research-fixture'?r.fulfill({contentType:'text/html',body:fixture}):r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+ await page.route('**/*',r=>r.request().url()===origin+'/research-fixture'?r.fulfill({contentType:'text/html; charset=utf-8',body:fixture}):r.request().url().startsWith(origin+'/')?r.continue():r.abort());
  await page.goto(origin+'/research-fixture');
+ assert.equal(await page.evaluate(()=>document.characterSet),'UTF-8','Georgian UI fixture must decode scripts as UTF-8');
  await page.evaluate(async()=>{
  const worker=new Worker('/backtest/engine.js?v=research-1');
  const lab=ResearchLabUI.setup({worker,canOpen:()=>true,getKey:()=>'fixture-user',openDay:(date,records)=>window.fixtureChart={date,records},openReplay:(date,cutoff)=>window.fixtureReplay={date,cutoff}});
@@ -34,7 +35,7 @@ const fixture='<!doctype html><html><head><meta name="viewport" content="width=d
  await page.locator('#advancedResearch').click();await page.locator('[data-filter]').waitFor();
  await page.locator('[data-filter]').selectOption('openingRange');await page.locator('[data-add]').click();
  await page.locator('[data-condition="0"] [data-param="unit"]').selectOption('points');
- assert.ok((await page.locator('[data-condition="0"]').innerText()).includes('გახსნის რეინჯის ზომა'));
+ assert.equal(await page.locator('[data-condition="0"] .rl-condition-head strong').innerText(),'გახსნის რეინჯის ზომა');
  await page.locator('[data-step="2"]').last().click();await page.locator('[data-run]').first().click();await page.locator('.rl-stat').first().waitFor();
  assert.ok((await page.locator('#researchLabContent').innerText()).includes('100.0%'));
  assert.ok((await page.locator('.rl-stat').first().innerText()).includes('3'));
