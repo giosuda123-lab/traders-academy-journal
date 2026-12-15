@@ -404,7 +404,7 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
     try {
       if(data.advancedResearch){
         if(!days)throw Error('History not loaded');
-        if(!self.MarketResearch?.run)importScripts('research-engine.js?v=1','research-rules.js?v=1','research-outcomes.js?v=1');
+        if(!self.MarketResearch?.run)importScripts('research-engine.js?v=1','research-rules.js?v=1','research-outcomes.js?v=manual-1');
         const R=self.MarketResearch;
         if(data.action==='meta'){
           const filters=Object.values(R.registry).map(d=>{const p=Object.fromEntries(d.params.map(x=>[x.key,x.value]));const at=d.at(p);
@@ -413,7 +413,7 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
           return self.postMessage({advancedResearch:true,id:data.id,meta:{filters,outcomes:R.outcomes,priceRefs:R.priceRefIds,source:researchSource}});
         }
         researchEnv??=R.build(days,researchSource);
-        const result=data.action==='run'?R.run(researchEnv,data.config):data.action==='impact'?R.impact(researchEnv,data.config):data.action==='sweep'?R.sweep(researchEnv,data.config,data.spec):data.action==='walk'?R.walkForward(researchEnv,data.config,data.spec):null;
+        const result=data.action==='find'?R.findSessions(researchEnv,data.config):data.action==='run'?R.run(researchEnv,data.config):data.action==='impact'?R.impact(researchEnv,data.config):data.action==='sweep'?R.sweep(researchEnv,data.config,data.spec):data.action==='walk'?R.walkForward(researchEnv,data.config,data.spec):null;
         if(!result)throw Error('Unknown research action');
         return self.postMessage({advancedResearch:true,id:data.id,result});
       }
