@@ -58,7 +58,7 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  (['highForms','lowForms'].includes(o.id)?choices('Ties',['first','last'],o.tie,'data-o="tie"'):'')+'</div></div>'
  }
  function builder(){
- const offsets=[...new Set([0,activeDay,...cfg.conditions.map(x=>x.offset)])].sort((a,b)=>a-b);
+ const offsets=[...new Set([0,activeDay,...cfg.conditions.map(x=>x.offset).filter(Number.isInteger)])].sort((a,b)=>a-b);
  const available=Object.values(registry).filter(d=>(d.label+' '+d.category+' '+d.id).toLowerCase().includes(search.toLowerCase()));
  if(!available.some(d=>d.id===selectedFilter))selectedFilter=available[0]?.id||'';
  return '<div class="rl-section"><h3>კვლევის პარამეტრები</h3><div class="rl-grid">'+input('სახელი',cfg.name,'data-root="name" maxlength="120"','text')+choices('რეჟიმი',[['predictive','Predictive · მომავალზე'],['descriptive','Descriptive · დასრულებული დღე']],cfg.mode,'data-root="mode"')+input('დახურული ბარები (0 = Open)',cfg.cutoff,'data-root="cutoff" min="0" max="80" step="1"')+input('საწყისი თარიღი',cfg.from,'data-root="from"','date')+input('ბოლო თარიღი',cfg.to,'data-root="to"','date')+'</div><p class="rl-muted">Outcome იწყება '+esc(time(cfg.cutoff))+' NY-ზე. Predictive-ში D0 პირობა ამ მომენტისთვის ცნობილი უნდა იყოს; Descriptive-ში საბოლოო დღის ნიშნები შეიძლება შემდგომ შედეგს ემთხვეოდეს და არ არის პროგნოზი.</p><details><summary>Data quality / Gap rollover</summary><p class="rl-muted">CSV-ში კონტრაქტის ID და rollover metadata არ არის. Gap ნაგულისხმევად დაბლოკილია. მონიშნე მხოლოდ დაუდასტურებელი continuous ES ფასების კვლევისთვის და გამორიცხე ცნობილი გადასვლის დღეები.</p><label class="rl-check"><input type="checkbox" data-root="rawGap" '+(cfg.rawGap?'checked':'')+'> Allow unverified raw gap research</label>'+input('გამოსარიცხი თარიღები (მძიმით)',cfg.excludedDates.join(', '),'data-root="excludedDates"','text')+'</details></div>'+
@@ -107,7 +107,7 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  host.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
  host.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>request('run'));
  host.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const name=cfg.name.trim();if(!name){message('მიუთითე კვლევის სახელი',true);return}const i=saved.findIndex(x=>x.name===name);if(i>=0)saved[i]=structuredClone(cfg);else if(saved.length<30)saved.push(structuredClone(cfg));else{message('მაქსიმუმ 30 შენახული კვლევა',true);return}save();message('კვლევა შენახულია.')});
- host.querySelectorAll('[data-root]').forEach(el=>el.onchange=()=>change(()=>{const k=el.dataset.root;cfg[k]=k==='cutoff'?num(el.value):k==='rawGap'?el.checked:k==='excludedDates'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value},true));
+ host.querySelectorAll('[data-root]').forEach(el=>{const update=()=>change(()=>{const k=el.dataset.root;cfg[k]=k==='cutoff'?num(el.value):k==='rawGap'?el.checked:k==='excludedDates'?el.value.split(',').map(x=>x.trim()).filter(Boolean):el.value},el.tagName==='SELECT'||el.type==='checkbox');if(el.tagName==='SELECT'||el.type==='checkbox')el.onchange=update;else el.oninput=update});
  host.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{activeDay=Number(b.dataset.day);render()});
  const day=host.querySelector('[data-add-day]');if(day)day.onclick=()=>{activeDay=Math.max(-30,Math.min(0,activeDay,...cfg.conditions.map(c=>c.offset))-1);render()};
  const rm=host.querySelector('[data-remove-day]');if(rm)rm.onclick=()=>change(()=>{cfg.conditions=cfg.conditions.filter(c=>c.offset!==activeDay);activeDay=0;expanded.clear()},true);
@@ -118,13 +118,13 @@ function setup({worker,canOpen,getKey,openDay,openReplay}){
  host.querySelectorAll('[data-condition]').forEach(box=>{const i=Number(box.dataset.condition),c=cfg.conditions[i],details=box.querySelector('details');
  details.ontoggle=()=>details.open?expanded.add(i):expanded.delete(i);
  box.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>change(()=>{const k=el.dataset.c;c[k]=el.type==='checkbox'?el.checked:k==='offset'?num(el.value):el.value},true));
- box.querySelectorAll('[data-param]').forEach(el=>el.onchange=()=>change(()=>{c.params[el.dataset.param]=el.type==='number'?num(el.value):el.value},true));
+ box.querySelectorAll('[data-param]').forEach(el=>{const update=()=>change(()=>{c.params[el.dataset.param]=el.type==='number'?num(el.value):el.value},el.tagName==='SELECT');if(el.tagName==='SELECT')el.onchange=update;else el.oninput=update});
  box.querySelector('[data-remove]').onclick=()=>change(()=>{cfg.conditions.splice(i,1);expanded.clear()},true);
  box.querySelector('[data-duplicate]').onclick=()=>{if(cfg.conditions.length<40)change(()=>cfg.conditions.splice(i+1,0,structuredClone(c)),true)};
  for(const [k,delta] of [['up',-1],['down',1]])box.querySelector('[data-'+k+']').onclick=()=>change(()=>{const j=i+delta;if(j>=0&&j<cfg.conditions.length){[cfg.conditions[i],cfg.conditions[j]]=[cfg.conditions[j],cfg.conditions[i]];expanded.clear()}},true)
  });
  const ao=host.querySelector('[data-add-outcome]');if(ao)ao.onclick=()=>change(()=>cfg.outcomes.push(structuredClone(fresh().outcomes[0])),true);
- host.querySelectorAll('[data-outcome]').forEach(box=>{const i=Number(box.dataset.outcome),o=cfg.outcomes[i];box.querySelectorAll('[data-o]').forEach(el=>el.onchange=()=>change(()=>{const k=el.dataset.o;o[k]=['id','reference','tie'].includes(k)?el.value:num(el.value);if(['bullClose','bearClose'].includes(o.id))o.horizon=0},true));box.querySelector('[data-remove]').onclick=()=>change(()=>{if(cfg.outcomes.length>1)cfg.outcomes.splice(i,1)},true)});
+ host.querySelectorAll('[data-outcome]').forEach(box=>{const i=Number(box.dataset.outcome),o=cfg.outcomes[i];box.querySelectorAll('[data-o]').forEach(el=>{const update=()=>change(()=>{const k=el.dataset.o;o[k]=['id','reference','tie'].includes(k)?el.value:num(el.value);if(['bullClose','bearClose'].includes(o.id))o.horizon=0},el.tagName==='SELECT');if(el.tagName==='SELECT')el.onchange=update;else el.oninput=update});box.querySelector('[data-remove]').onclick=()=>change(()=>{if(cfg.outcomes.length>1)cfg.outcomes.splice(i,1)},true)});
  const reset=host.querySelector('[data-reset]');if(reset)reset.onclick=()=>change(()=>{cfg=fresh();activeDay=0;expanded.clear()},true);
  const g=host.querySelector('[data-group]');if(g)g.onchange=()=>{group=g.value;render()};
  host.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page+=Number(b.dataset.page);render()});
