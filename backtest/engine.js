@@ -413,7 +413,7 @@ if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)
           return self.postMessage({advancedResearch:true,id:data.id,meta:{filters,outcomes:R.outcomes,priceRefs:R.priceRefIds,source:researchSource}});
         }
         researchEnv??=R.build(days,researchSource);
-        const result=data.action==='run'?R.run(researchEnv,data.config):data.action==='impact'?R.impact(researchEnv,data.config):data.action==='sweep'?R.sweep(researchEnv,data.config,data.spec):null;
+        const result=data.action==='run'?R.run(researchEnv,data.config):data.action==='impact'?R.impact(researchEnv,data.config):data.action==='sweep'?R.sweep(researchEnv,data.config,data.spec):data.action==='walk'?R.walkForward(researchEnv,data.config,data.spec):null;
         if(!result)throw Error('Unknown research action');
         return self.postMessage({advancedResearch:true,id:data.id,result});
       }
