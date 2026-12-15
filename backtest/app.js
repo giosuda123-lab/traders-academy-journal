@@ -714,12 +714,13 @@ function renderResearchStats(data){
  if(data.error)root.textContent=data.error;
 }
 function drawResearchAudit(ctx,xAt,y,w,h){
- const enabled=researchMode&&!visual&&!labPreview&&$('session').value==='RTH'&&+$('frame').value===5&&!!researchAudit?.has($('date').value);
- const audit=enabled?researchAudit.get($('date').value):null;
- for(const id of ['researchPrevMatch','researchNextMatch','researchOverlay'])$(id).hidden=!audit;
+ const audit=!visual&&!labPreview&&researchAudit?.get($('date').value);
+ for(const id of ['researchPrevMatch','researchNextMatch'])$(id).hidden=!audit;
+ const enabled=!!audit&&researchMode&&$('session').value==='RTH'&&+$('frame').value===5;
+ $('researchOverlay').hidden=!enabled;
  if(!audit)return;
  const sel=$('date');$('researchPrevMatch').disabled=sel.selectedIndex<=0;$('researchNextMatch').disabled=sel.selectedIndex>=sel.options.length-1;
- if($('researchOverlay').getAttribute('aria-pressed')!=='true')return;
+ if(!enabled||$('researchOverlay').getAttribute('aria-pressed')!=='true')return;
  const left=plotLeft(),right=plotRight(w),bottom=h-18,dx=scale.dx;
  ctx.save();ctx.beginPath();ctx.rect(left,0,right-left,bottom);ctx.clip();ctx.font='10px system-ui';ctx.lineWidth=1;
  const xMinute=m=>xAt((m-570)/5)-dx/2;
