@@ -87,7 +87,7 @@ add('dayType','Trend','Day type','Research labels, not official Brooks definitio
 });
 add('sequence','Multi-Day','Consecutive prior days','N prior complete sessions; HH/HL etc require an additional prior session.',[nDays,S('mode','ტიპი','bull',['bull','bear','HH','HL','LH','LL','inside','expanding','contracting'])],open,(c,p)=>{
  const a=c.prior(c.d,p.n);if(!a)return null;if(['bull','bear'].includes(p.mode))return a.every(x=>dir(x,p.mode));if(!c.prev(a[0]))return null;
- return a.every(x=>{const y=c.prev(x);return ({HH:x.h>y.h,HL:x.l>y.l,LH:x.l<y.l,LL:x.l<y.l,inside:inside(x,y),expanding:x.size>y.size,contracting:x.size<y.size})[p.mode]})
+ return a.every(x=>{const y=c.prev(x);return ({HH:x.h>y.h,HL:x.l>y.l,LH:x.h<y.h,LL:x.l<y.l,inside:inside(x,y),expanding:x.size>y.size,contracting:x.size<y.size})[p.mode]})
 });
 metric('priorMove','Multi-Day','Prior N-session cumulative move','First prior open to last prior close.',[nDays,S('unit','ერთეული','points',['points','percent','ADR%'])],open,(c,p)=>{const a=c.prior(c.d,p.n);if(!a)return null;const v=a.at(-1).c-a[0].o;return p.unit==='points'?v:pct(v,p.unit==='percent'?a[0].o:c.adr(c.d,p.n))});
 metric('priorPosition','Multi-Day','Open location in prior N-day range','Below 0 / above 100 means outside.',[nDays],open,(c,p)=>{const a=c.prior(c.d,p.n);if(!a)return null;return pct(c.d.o-Math.min(...a.map(x=>x.l)),Math.max(...a.map(x=>x.h))-Math.min(...a.map(x=>x.l)))});
