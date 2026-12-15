@@ -80,6 +80,15 @@ function stats(rows,idx){const a=rows.map(r=>r.outcomes[idx]),count=k=>a.filter(
  const usable=a.filter(x=>x.status!=='missing'),moves=usable.map(x=>x.move).filter(F),avg=mean(moves);
  return {success:s,failure:f,ambiguous:count('ambiguous'),unresolved:count('unresolved'),missing:count('missing'),n,prob:p===null?null:100*p,ci:n?[100*Math.max(0,center-half),100*Math.min(1,center+half)]:null,avg,median:quantile(moves,.5),sd:moves.length>1?Math.sqrt(moves.reduce((s,v)=>s+(v-avg)**2,0)/(moves.length-1)):null,mfe:mean(usable.map(x=>x.mfe).filter(F)),mae:mean(usable.map(x=>x.mae).filter(F)),time:mean(a.filter(x=>x.status==='success'&&F(x.minutes)).map(x=>x.minutes)),percentiles:[.1,.25,.5,.75,.9].map(p=>quantile(moves,p))};
 }
+function chartAudit(env,d,cfg){
+ const levels=[],keys=new Set(),add=(label,price,minute)=>{if(F(price)&&!keys.has(label)&&levels.length<14){keys.add(label);levels.push({label,price,minute})}};
+ const a=env.prev(d);if(a){add('PDH',a.h,START);add('PDL',a.l,START);add('PDC',a.c,START)}
+ add('Open',d.o,START);
+ const ns=new Set();for(const c of cfg.conditions){if(!c.enabled||c.offset!==0)continue;if(c.id.startsWith('ir_')||c.id==='openingRange')ns.add(c.params.n);if(c.id==='openingBreakout')ns.add(c.params.irBars);if(c.id==='breakout'){const q={...env,d};add('Breakout '+c.params.level,R.reference(q,c.params),START+R.referenceAt(c.params)*5)}}
+ for(const o of cfg.outcomes)if(['irUp','irDown','irFailedUp','irFailedDown'].includes(o.id)||targetIds.includes(o.id)&&['irHigh','irLow'].includes(o.reference))ns.add(o.n);
+ for(const n of ns){const x=ir(d,n);if(x){add('IR '+n+' H',x.h,START+n*5);add('IR '+n+' L',x.l,START+n*5)}}
+ return {levels,cutoff:START+cfg.cutoff*5};
+}
 function run(env,input,options={}){
  const cfg=normalize(input);cfg._excluded=new Set(cfg.excludedDates);
  const active=cfg.conditions.filter(x=>x.enabled),rows=[],baseline=[];
@@ -94,7 +103,7 @@ function run(env,input,options={}){
  if(cached&&!cached.has(d.date))cached.set(d.date,r.outcomes);
  const adr=env.adr(d,8),g=R.gap({...env,d,rawGap:cfg.rawGap,excluded:cfg._excluded}),opening=ir(d,18);
  r.context={gap:g,adr,volatility:adr>0?100*d.size/adr:null,openingRatio:adr>0?100*(opening.h-opening.l)/adr:null};
- baseline.push(r);if(matched)rows.push(r);
+ baseline.push(r);if(matched){if(!options.compact)r.chart=chartAudit(env,d,cfg);rows.push(r)}
  }
  const summaries=cfg.outcomes.map((o,i)=>{const a=stats(rows,i),b=stats(baseline,i);return {id:o.id,...a,baseline:b.prob,baselineN:b.n,difference:a.prob===null||b.prob===null?null:a.prob-b.prob,lift:a.prob===null||!(b.prob>0)?null:a.prob/b.prob}});
  const group=key=>{const m=new Map();for(const r of rows){const k=key(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m].map(([label,a])=>({label,n:a.length,stats:cfg.outcomes.map((_,i)=>stats(a,i))}))};
